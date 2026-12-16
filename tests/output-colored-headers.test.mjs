@@ -1,6 +1,7 @@
 import { test } from 'vitest';
 import assert from 'node:assert/strict';
 import { OutputFormatter } from '../v3/@claude-flow/cli-core/src/output.ts';
+// eslint-disable-next-line no-control-regex -- matching the ESC of ANSI colour codes is the point
 const visible = text => text.replace(/\x1b\[[0-9;]*m/g, '');
 test('colored table headers use their visible width', () => {
  const f = new OutputFormatter({ color: true });

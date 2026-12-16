@@ -82,7 +82,6 @@ async function main() {
 
   // Hard contract on the file format too — if someone strips \b boundaries
   // the cases above might still pass on this corpus but break on others.
-  const generated = await router.routeTask ? null : null;
   const sourcePath = 'v3/@claude-flow/cli/src/init/helpers-generator.ts';
   const src = readFileSync(sourcePath, 'utf8');
   if (!src.includes('\\\\b')) {

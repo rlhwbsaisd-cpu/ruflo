@@ -40,7 +40,7 @@
  */
 
 import { readFileSync, readdirSync, existsSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join } from 'node:path';
 
 const REPO_ROOT = process.cwd();
 const PLUGINS_DIR = join(REPO_ROOT, 'v3', 'plugins');

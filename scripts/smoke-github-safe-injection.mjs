@@ -25,7 +25,7 @@
  *   3. v3/@claude-flow/mcp/.claude/helpers/github-safe.js   (published package)
  */
 
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, writeFileSync, mkdirSync, unlinkSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';

@@ -14,7 +14,7 @@
 //   node scripts/bench-agenticow.mjs --sizes 1000,5000     # custom
 //   node scripts/bench-agenticow.mjs --dim 384             # custom dim (default 128)
 
-import { open, openBase, AgenticMemory } from 'agenticow';
+import { open } from 'agenticow';
 import { mkdirSync, rmSync, writeFileSync, statSync, copyFileSync, existsSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';

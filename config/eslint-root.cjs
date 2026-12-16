@@ -4,11 +4,8 @@
 // root .eslintrc would cascade into v3/, where espree cannot parse the .ts
 // sources. Package TypeScript is checked by tsc in v3-ci.yml instead.
 //
-// Errors block CI. The rules set to "warn" flagged only existing debt or
-// deliberate patterns when this was added: unused bindings, the
-// `(m || [, ''])[1]` regex fallback, ANSI and invisible-character regexes,
-// and one async promise executor in an e2e harness. They stay visible in the
-// verification pipeline's eslint-report.json without failing the build.
+// Every finding blocks CI. A pattern that is deliberate (an ANSI regex, say)
+// gets an eslint-disable-next-line comment that says why, not a weaker rule.
 module.exports = {
   root: true,
   extends: 'eslint:recommended',
@@ -16,12 +13,8 @@ module.exports = {
   parserOptions: { ecmaVersion: 'latest', sourceType: 'module' },
   rules: {
     'no-empty': ['error', { allowEmptyCatch: true }],
-    'no-unused-vars': 'warn',
-    'no-sparse-arrays': 'warn',
-    'no-useless-escape': 'warn',
-    'no-control-regex': 'warn',
-    'no-misleading-character-class': 'warn',
-    'no-async-promise-executor': 'warn',
+    // `const { drop: _, ...rest } = obj` is how a key is left out.
+    'no-unused-vars': ['error', { ignoreRestSiblings: true }],
   },
   overrides: [{ files: ['*.cjs'], parserOptions: { sourceType: 'script' } }],
 };

@@ -18,10 +18,10 @@
  *   [3/3] Generated .cjs JSON output fields are in valid ranges
  */
 
-import { execSync, execFileSync } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, mkdirSync, mkdtempSync, symlinkSync } from 'node:fs';
+import { execSync } from 'node:child_process';
+import { existsSync, readFileSync, mkdirSync, mkdtempSync, symlinkSync } from 'node:fs';
 import { resolve, join } from 'node:path';
-import { tmpdir, homedir } from 'node:os';
+import { tmpdir } from 'node:os';
 
 const REPO_ROOT = resolve(process.cwd());
 const GENERATOR_SRC = join(REPO_ROOT, 'v3/@claude-flow/cli/src/init/statusline-generator.ts');

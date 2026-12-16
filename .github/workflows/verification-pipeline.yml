@@ -148,11 +148,9 @@ jobs:
           npm run lint -- --format=json --output-file=eslint-report.json || true
           npm run lint
 
-      - name: TypeScript type checking
-        run: |
-          echo "🔍 Type checking..."
-          npm run typecheck || echo "⚠️ Type checking skipped (TypeScript compiler crash)"
-        continue-on-error: true
+      # No type check here: the root has had no `typecheck` script since
+      # 1b6a1971f. tests/*.test.ts are type-checked in ci.yml's test job;
+      # package sources in v3-ci.yml.
 
       - name: Format checking
         run: |

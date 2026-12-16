@@ -222,6 +222,7 @@ export const terminalTools: MCPTool[] = [
       const effectiveEnv = vSessionEnv.valid ? vSessionEnv.sanitized : {};
 
       try {
+        // eslint-disable-next-line no-dynamic-shell-command -- running the caller's shell command is what terminal_execute is for
         output = execSync(command, {
           cwd,
           encoding: 'utf-8',

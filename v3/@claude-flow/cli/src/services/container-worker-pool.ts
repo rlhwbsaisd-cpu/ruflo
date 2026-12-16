@@ -17,13 +17,15 @@
  */
 
 import { EventEmitter } from 'events';
-import { spawn, exec, type ChildProcess } from 'child_process';
+import { spawn, execFile, type ChildProcess } from 'child_process';
 import { promisify } from 'util';
 import { existsSync, mkdirSync } from 'fs';
 import { join } from 'path';
 import type { HeadlessWorkerType, HeadlessExecutionResult, SandboxMode } from './headless-worker-executor.js';
 
-const execAsync = promisify(exec);
+// docker gets an argv array and no shell: image names, paths and env values
+// reach it unparsed, so spaces or shell characters in them stay literal.
+const execFileAsync = promisify(execFile);
 
 // ============================================
 // Type Definitions
@@ -361,8 +363,8 @@ export class ContainerWorkerPool extends EventEmitter {
    */
   private async checkDockerAvailable(): Promise<boolean> {
     try {
-      await execAsync('docker --version', { timeout: 5000 });
-      await execAsync('docker info', { timeout: 10000 });
+      await execFileAsync('docker', ['--version'], { timeout: 5000 });
+      await execFileAsync('docker', ['info'], { timeout: 10000 });
       return true;
     } catch {
       return false;
@@ -374,12 +376,12 @@ export class ContainerWorkerPool extends EventEmitter {
    */
   private async ensureImage(): Promise<void> {
     try {
-      await execAsync(`docker image inspect ${this.config.image}`, { timeout: 10000 });
+      await execFileAsync('docker', ['image', 'inspect', this.config.image], { timeout: 10000 });
     } catch {
       // Image not found, try to pull
       this.emit('imagePull', { image: this.config.image });
       try {
-        await execAsync(`docker pull ${this.config.image}`, { timeout: 300000 });
+        await execFileAsync('docker', ['pull', this.config.image], { timeout: 300000 });
       } catch (error) {
         this.emit('warning', { message: `Failed to pull image: ${error}` });
         // Continue anyway - might work with local image
@@ -441,7 +443,7 @@ export class ContainerWorkerPool extends EventEmitter {
       args.push(this.config.image, 'tail', '-f', '/dev/null');
 
       // Create the container (async)
-      const { stdout } = await execAsync(`docker ${args.join(' ')}`, { timeout: 60000 });
+      const { stdout } = await execFileAsync('docker', args, { timeout: 60000 });
       const containerId = stdout.trim();
 
       containerInfo.state = 'ready';
@@ -465,7 +467,7 @@ export class ContainerWorkerPool extends EventEmitter {
     container.state = 'terminated';
 
     try {
-      await execAsync(`docker rm -f ${container.name}`, { timeout: 30000 });
+      await execFileAsync('docker', ['rm', '-f', container.name], { timeout: 30000 });
     } catch {
       // Ignore removal errors
     }
@@ -689,8 +691,9 @@ export class ContainerWorkerPool extends EventEmitter {
 
       try {
         // Check if container is running (async)
-        const { stdout } = await execAsync(
-          `docker inspect -f '{{.State.Running}}' ${container.name}`,
+        const { stdout } = await execFileAsync(
+          'docker',
+          ['inspect', '-f', '{{.State.Running}}', container.name],
           { timeout: 10000 }
         );
         const output = stdout.trim();

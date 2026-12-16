@@ -514,19 +514,17 @@ describe('Scenario 10: PID injection prevention in mcp-server', () => {
 // Scenario: ESLint child_process restriction (HIGH-01)
 // ============================================================================
 describe('Bonus: ESLint child_process restriction', () => {
-  it('eslintrc should restrict both import and require of child_process', async () => {
+  // The rule's behaviour is pinned in eslint-no-dynamic-shell-command.test.ts;
+  // this checks that `npm run lint` really applies it to the TypeScript sources.
+  it('eslintrc should fail shell commands built at runtime, and lint should load the rule', async () => {
     const { readFileSync } = await import('fs');
-    const eslintConfig = readFileSync(
-      new URL('../.eslintrc.json', import.meta.url),
-      'utf-8'
-    );
+    const read = (path: string) => JSON.parse(readFileSync(new URL(path, import.meta.url), 'utf-8'));
+    const eslintConfig = read('../.eslintrc.json');
 
-    // Must restrict ES module imports
-    expect(eslintConfig).toContain('no-restricted-imports');
-    expect(eslintConfig).toContain('child_process');
-
-    // Must restrict CommonJS require
-    expect(eslintConfig).toContain('no-restricted-modules');
+    expect(eslintConfig.root).toBe(true);
+    expect(eslintConfig.parser).toBe('@typescript-eslint/parser');
+    expect(eslintConfig.rules['no-dynamic-shell-command']).toBe('error');
+    expect(read('../package.json').scripts.lint).toContain('--rulesdir scripts/eslint-rules');
   });
 });
 

@@ -473,6 +473,14 @@ jobs:
         # build job, this does not wait for the test job.
         run: pnpm build
 
+      - name: Lint CLI (no shell command built at runtime)
+        working-directory: v3/@claude-flow/cli
+        # .eslintrc.json fails any exec/execSync whose command is not a
+        # fixed string: those run through a shell (#1558, CRIT-02). It also
+        # loads the @typescript-eslint plugin, with none of its rules on, only
+        # so the eslint-disable comments in src/ that name its rules resolve.
+        run: pnpm run lint
+
   build:
     name: Build V3 (${{ matrix.os }})
     runs-on: ${{ matrix.os }}

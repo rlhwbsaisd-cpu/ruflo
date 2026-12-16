@@ -58,8 +58,6 @@ v3/@claude-flow/cli/__tests__/mcp-http-protocol-tools-2990.test.ts
 v3/@claude-flow/cli/__tests__/neural-router.test.ts
 v3/@claude-flow/guidance/tests/hooks.test.ts
 v3/@claude-flow/guidance/tests/integration.test.ts
-v3/@claude-flow/hooks/src/__tests__/guidance-provider.test.ts
-v3/@claude-flow/hooks/src/__tests__/reasoningbank.test.ts
 v3/@claude-flow/plugin-iot-cognitum/__tests__/integration/sdk-client.test.ts
 v3/@claude-flow/plugins/examples/ruvector-plugins/ruvector-plugins.test.ts
 v3/@claude-flow/swarm/__tests__/consensus.test.ts

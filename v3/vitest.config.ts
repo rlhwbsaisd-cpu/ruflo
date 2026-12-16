@@ -17,18 +17,15 @@ import path from 'path';
 //
 // Triaged per file 2026-12-17: 16 of the 20 entries pass under this config in
 // a full run and were removed (12 needed a fix; the rest had been fixed since),
-// and mods-guidance-e2e moved to the permanent excludes below. The three left
-// fail only on a CI runner, under conditions not reproduced locally: each
-// passes under this config run alone (Windows, Node 24).
+// and mods-guidance-e2e moved to the permanent excludes below. The hooks
+// guidance-provider and reasoningbank suites were then fixed after a Linux run
+// in Docker (Node 22, 4 workers, as the Test V3 Packages job): their "mock"
+// embeddings ran `npx agentic-flow@alpha` per text, which Windows never spawns.
 const KNOWN_FAILING = [
-  // Tests time out (30 s) on a cold CI runner: 2 of 47 and 10 of 31 failed.
-  // Every bank in them uses mock embeddings, and both files finish in about
-  // 1 s locally; what is slow on the runner has not been identified.
-  '@claude-flow/hooks/src/__tests__/guidance-provider.test.ts',
-  '@claude-flow/hooks/src/__tests__/reasoningbank.test.ts',
   // Spawns the real CLI from the worker; `spawnSync node ENOMEM` on every attempt in the
   // full parallel suite on a CI runner (runs 38290339354, 38291176206), passes alone.
-  // ci.yml's ratchet (two workers) runs it as well.
+  // ci.yml's ratchet (two workers) runs it as well. It passed in full runs of both
+  // in Docker on 2026-12-17 (7.7 GB, 4 CPUs): the ENOMEM was not reproduced.
   '@claude-flow/cli/__tests__/hive-mind-real-cli-auth.test.ts',
 ];
 
@@ -36,9 +33,9 @@ const KNOWN_FAILING = [
 // config refuses to load, so the list has to be triaged (fix a file and delete
 // its entry, or renew the date with a reason) instead of quietly hiding failures.
 //
-// Renewed 2026-12-17, after the per-file triage above: the three remaining
-// entries need a CI run to reproduce. Do not add entries. Remove each one as it
-// is fixed, and re-evaluate this date before 2027-02-15.
+// Renewed 2026-12-17, after the per-file triage above: the remaining entry
+// needs a CI run to reproduce. Do not add entries. Remove each one as it is
+// fixed, and re-evaluate this date before 2027-02-15.
 const KNOWN_FAILING_EXPIRES = '2027-02-15';
 if (new Date().toISOString().slice(0, 10) > KNOWN_FAILING_EXPIRES) {
   throw new Error(

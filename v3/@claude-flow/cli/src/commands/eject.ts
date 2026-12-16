@@ -32,7 +32,7 @@ import type { Command, CommandContext, CommandResult } from '../types.js';
 import { output } from '../output.js';
 import { spawnSync } from 'child_process';
 import { existsSync } from 'fs';
-import { resolve as resolvePath } from 'path';
+import { isAbsolute, relative, resolve as resolvePath, sep } from 'path';
 import { tmpdir } from 'os';
 import { resolveNpxLaunch } from '../runtime/browser-command.js';
 
@@ -73,13 +73,25 @@ function runEject(targetDir: string, name: string): { exitCode: number; stderr: 
     }
   );
   const stderr = '';  // stdio: inherit — captured by terminal not by us
-  if (r.status === null) {
-    return { exitCode: 124, stderr: 'subprocess timed out after 10 minutes', degraded: false };
+  // r.error first: a process that never started also has a null status, and
+  // a timeout's message names spawnSync too, so only error.code tells them apart.
+  if (r.error) {
+    if ((r.error as NodeJS.ErrnoException).code === 'ETIMEDOUT') {
+      return { exitCode: 124, stderr: 'subprocess timed out after 10 minutes', degraded: false };
+    }
+    return { exitCode: 127, stderr: `could not start npx: ${r.error.message}`, degraded: true };
   }
-  if (r.error && /ENOENT|spawn/.test(String(r.error.message || ''))) {
-    return { exitCode: 127, stderr: 'metaharness binary unavailable', degraded: true };
+  if (r.status === null) {
+    return { exitCode: 1, stderr: `metaharness was stopped by ${r.signal ?? 'a signal'}`, degraded: false };
   }
   return { exitCode: r.status, stderr };
+}
+
+/** True when target is root itself or anywhere below it. path.relative
+ *  handles either separator and, on Windows, letter case and other drives. */
+function isInside(root: string, target: string): boolean {
+  const rel = relative(root, target);
+  return rel === '' || (rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
 export const ejectCommand: Command = {
@@ -152,7 +164,7 @@ export const ejectCommand: Command = {
     const target = opts.target
       ? resolvePath(opts.target)
       : resolvePath(tmpdir(), `ruflo-eject-${Date.now()}-${opts.name}`);
-    if (target === repoRoot || target.startsWith(repoRoot + '/')) {
+    if (isInside(repoRoot, target)) {
       output.writeln(output.error(`eject: refusing to write to ${target}`));
       output.writeln(output.error(`This is inside the calling repo (${repoRoot}). Pick a --target OUTSIDE the repo.`));
       return { success: false, exitCode: 2, data: { error: 'target-inside-repo', target, repoRoot } };

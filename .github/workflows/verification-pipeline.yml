@@ -142,6 +142,8 @@ jobs:
       - name: Install dependencies
         uses: ./.github/actions/npm-ci-retry
 
+      # The first run writes the report even when lint fails; the second
+      # prints the findings and fails the step on any error.
       - name: ESLint code analysis
         run: |
           echo "🔍 Running ESLint..."
@@ -154,6 +156,8 @@ jobs:
       # in ci.yml's test job; package sources in v3-ci.yml.
 
       - name: Upload quality reports
+        # Also when lint failed: that is when the report is needed.
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: quality-reports-${{ needs.setup-verification.outputs.verification-id }}

@@ -148,15 +148,10 @@ jobs:
           npm run lint -- --format=json --output-file=eslint-report.json || true
           npm run lint
 
-      # No type check or format check here: 1b6a1971f removed the root
-      # `typecheck` and `format` scripts, and the root has no prettier.
-      # tests/*.test.ts are type-checked in ci.yml's test job; package
-      # sources in v3-ci.yml.
-
-      - name: Complexity analysis
-        run: |
-          echo "📊 Analyzing code complexity..."
-          npx complexity-report --format json --output complexity-report.json src/ || true
+      # No type, format or complexity check here: 1b6a1971f removed the root
+      # `typecheck` and `format` scripts and the root src/ that complexity-report
+      # scanned, and the root has no prettier. tests/*.test.ts are type-checked
+      # in ci.yml's test job; package sources in v3-ci.yml.
 
       - name: Upload quality reports
         uses: actions/upload-artifact@v4
@@ -164,7 +159,6 @@ jobs:
           name: quality-reports-${{ needs.setup-verification.outputs.verification-id }}
           path: |
             eslint-report.json
-            complexity-report.json
           retention-days: 30
 
   # Multi-platform testing

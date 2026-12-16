@@ -3,10 +3,14 @@ import * as net from 'node:net';
 import type { AddressInfo } from 'node:net';
 import type { Server } from 'node:http';
 
-const cryptoSpy = vi.hoisted(() => ({ timingSafeEqual: vi.fn() }));
+type TimingSafeEqual = typeof import('crypto').timingSafeEqual;
+const cryptoSpy = vi.hoisted(() => ({} as { timingSafeEqual: ReturnType<typeof vi.fn<TimingSafeEqual>> }));
 vi.mock('crypto', async (importOriginal) => {
   const actual = await importOriginal<typeof import('crypto')>();
-  cryptoSpy.timingSafeEqual.mockImplementation(actual.timingSafeEqual);
+  // The real implementation goes to vi.fn() itself, not to mockImplementation():
+  // under mockReset (the v3 suite's config) every mock is reset before each
+  // test, which drops a mockImplementation and keeps the one vi.fn() was given.
+  cryptoSpy.timingSafeEqual = vi.fn(actual.timingSafeEqual);
   return { ...actual, default: actual, timingSafeEqual: cryptoSpy.timingSafeEqual };
 });
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import {
   assessMcpSchemaOverhead,
   filterAdvertisedMcpTools,
@@ -78,7 +78,8 @@ describe('MCP advertised-tool filtering (#2726)', () => {
   });
 
   it('applies filtering in the executable MCP fast path', () => {
-    const executable = readFileSync(join(process.cwd(), 'bin', 'cli.js'), 'utf8');
+    // Located from this file, not process.cwd(): the v3 suite runs from v3/.
+    const executable = readFileSync(fileURLToPath(new URL('../bin/cli.js', import.meta.url)), 'utf8');
     expect(executable).toContain('_filterAdvertisedMcpTools(listMCPTools())');
     expect(executable).toContain('CLAUDE_FLOW_MCP_TOOLS');
     expect(executable).toContain("arg === '--tools'");

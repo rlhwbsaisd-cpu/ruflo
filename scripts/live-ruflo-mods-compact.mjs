@@ -6,7 +6,7 @@
 // Auth: copies ONLY the access token (no refresh token, so nothing can rotate the real login) from ~/.claude/.credentials.json into the
 // throwaway config, mode 0600, and shreds it at the end. Nothing credential-like is printed. Replies are echoed only as boolean checks.
 import { spawn, execFileSync } from 'node:child_process'
-import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, existsSync, rmSync, chmodSync } from 'node:fs'
+import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, readdirSync, rmSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { tmpdir, homedir } from 'node:os'
 import { randomInt } from 'node:crypto'

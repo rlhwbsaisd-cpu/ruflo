@@ -71,7 +71,7 @@ function resolveImportPath(repoRoot, spec) {
 export function registeredToolSourceFiles(repoRoot = DEFAULT_REPO_ROOT) {
   const mcpClient = join(cliSrc(repoRoot), 'mcp-client.ts');
   const src = readFileSync(mcpClient, 'utf8');
-  const block = (src.match(/registerTools\(\[([\s\S]*?)\]\);/) || [, ''])[1];
+  const block = src.match(/registerTools\(\[([\s\S]*?)\]\);/)?.[1] ?? '';
   const idents = new Set();
   for (const m of block.matchAll(/\.\.\.\s*([A-Za-z_$][\w$]*)\s*\(?\s*\)?/g)) idents.add(m[1]);
   const files = new Set();

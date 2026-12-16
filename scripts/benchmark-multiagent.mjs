@@ -59,7 +59,6 @@
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import fs from 'node:fs';
-import { spawnSync } from 'node:child_process';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(__dirname, '..');
@@ -217,7 +216,7 @@ function runOneMock(task, rng) {
  * lands this script. Until wired, --backend ruflo prints a clear error
  * and exits 2 so CI can opt out cleanly.
  */
-function runOneRuflo(_task, _rng) {
+function runOneRuflo() {
   console.error('benchmark-multiagent: --backend ruflo is not yet wired to a real');
   console.error('  task runner. The infrastructure (cost-tracker, hooks_route,');
   console.error('  swarm_init) exists but needs a `ruflo bench-task <id>` subcommand');

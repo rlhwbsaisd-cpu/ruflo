@@ -37,6 +37,7 @@ function width(cp) {
 function parseLine(line, cols) {
   const cells = []
   let fg = null, bg = null, bold = false, dim = false, rev = false
+  // eslint-disable-next-line no-control-regex -- matching the ESC of ANSI sequences is the point
   const re = /\x1b\[([0-9;:]*)m|\x1b\[[0-9;?]*[A-Za-z]|([\s\S])/gu
   let m
   while ((m = re.exec(line))) {

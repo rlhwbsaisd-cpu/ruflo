@@ -58,7 +58,7 @@
 
 import { readFileSync, readdirSync, statSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { dirname, join, relative, resolve, basename } from 'node:path';
+import { dirname, join, relative, resolve } from 'node:path';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '..');
@@ -114,7 +114,6 @@ const BAD_PATTERNS = [
 let violations = [];
 const scanned = [];
 const posixExempt = [];
-let posixWindowsPathMissing = false;
 
 for (const file of walkForHooksJson(REPO_ROOT)) {
   const text = readFileSync(file, 'utf8');
@@ -185,7 +184,6 @@ for (const file of walkForHooksJson(REPO_ROOT)) {
         cmd: `Expected ${relative(REPO_ROOT, shimPath)}`,
         hint: 'Create plugins/<name>/scripts/ruflo-hook.cjs (cross-platform Node port of ruflo-hook.sh). See #2132.',
       });
-      posixWindowsPathMissing = true;
     } else if (json._legacy_unaudited_shim !== true) {
       // #2721 — a sibling .cjs existing proves nothing on its own: #2721
       // shipped with plugins/ruflo-cost-tracker/scripts/ruflo-hook.cjs
@@ -214,7 +212,6 @@ for (const file of walkForHooksJson(REPO_ROOT)) {
           cmd: `${relative(REPO_ROOT, shimPath)} is present but no command in this file names it`,
           hint: 'Point at least one hooks.json command at the .cjs shim (e.g. via a `node -e` bootstrap resolving CLAUDE_PLUGIN_ROOT), or drop the unused shim file.',
         });
-        posixWindowsPathMissing = true;
       }
     }
     // Skip further pattern scanning for POSIX-exempt files

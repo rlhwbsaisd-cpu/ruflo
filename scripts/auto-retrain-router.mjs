@@ -32,7 +32,7 @@
 // the top-level `decision` and `reason` fields.
 
 import { readFileSync, writeFileSync, copyFileSync, existsSync, mkdtempSync, renameSync, statSync, unlinkSync } from 'node:fs';
-import { resolve, join, dirname } from 'node:path';
+import { resolve, join } from 'node:path';
 import { tmpdir } from 'node:os';
 import * as mh from '@metaharness/router';
 import { pairTrajectoryRows } from '../v3/@claude-flow/cli/dist/src/ruvector/router-trajectory.js';

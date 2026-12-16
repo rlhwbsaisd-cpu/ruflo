@@ -60,7 +60,6 @@ const ARGS = parseArgs(process.argv);
 // ----------------------------------------------------------------------------
 let _s = ARGS.seed >>> 0;
 const rng = () => { _s = (_s * 16807) % 2147483647; return _s / 2147483647; };
-function gauss() { let u = 0, v = 0; while (u===0) u = rng(); while (v===0) v = rng(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*v); }
 
 // ----------------------------------------------------------------------------
 // Corpus: templated queries with implied ideal tier
@@ -133,7 +132,7 @@ function embed(task, label, dim) {
 // ----------------------------------------------------------------------------
 // Run the INTEGRATED ruflo path with neural gate ON (ADR-148 in-tree)
 // ----------------------------------------------------------------------------
-async function runIntegratedNeural(test, dim) {
+async function runIntegratedNeural(test) {
   process.env.CLAUDE_FLOW_ROUTER_NEURAL = '1';
   // Clear any earlier cached config from previous runs in the same process.
   const nr = await import(path.join(DIST, 'ruvector', 'neural-router.js'));
@@ -339,7 +338,7 @@ async function runTinyDancer(train, test, dim, options) {
     const labelCheap = q.label === 'cheap';
     if (predCheap === labelCheap) {
       correct++;
-      costAdjReward += predCheap ? 1.0 : (1.0 / PRICE_STRONG);
+      costAdjReward += predCheap ? (1.0 / PRICE_CHEAP) : (1.0 / PRICE_STRONG);
     }
   }
   lat.sort((a,b) => a-b);
@@ -380,7 +379,7 @@ async function main() {
   const trivialAlwaysStrong = labelCounts.strong / test.length;
 
   const baseline = await runBaseline(test);
-  const integrated = await runIntegratedNeural(test, ARGS.dim);
+  const integrated = await runIntegratedNeural(test);
   const mhKnn = await runMetaharnessKNN(train, test);
   const mhKrr = await runMetaharnessKRR(train, test);
   const td = await runTinyDancer(train, test, ARGS.dim, { epochs: ARGS.epochs, hidden: ARGS.hidden });

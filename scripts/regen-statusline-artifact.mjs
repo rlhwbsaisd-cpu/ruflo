@@ -6,7 +6,7 @@
  * test in v3/@claude-flow/cli/__tests__/statusline-cost-display.test.ts pins
  * that these stay in lockstep.
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { dirname, resolve } from 'node:path';
 

@@ -7,6 +7,7 @@ import { recorder, sandbox, addSecret, redact } from './lib.mjs'
 import { findOpenRouterKey } from './leg-openrouter.mjs'
 
 const ESC = '\u001b'
+// eslint-disable-next-line no-control-regex -- matching the ESC of ANSI sequences is the point
 const strip = s => s.replace(/\u001b\[[0-9;?]*[A-Za-z]/g, '')
 
 /** An injected terminal: keys in, the last drawn frame out. */

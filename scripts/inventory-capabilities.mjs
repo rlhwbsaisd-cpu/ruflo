@@ -148,8 +148,8 @@ function extractAgents() {
       const fm = src.match(/^---\r?\n([\s\S]*?)\r?\n---/);
       if (!fm) continue;
       const yaml = fm[1];
-      const name = (yaml.match(/^name:\s*(.+)$/m) || [, basename(f, '.md')])[1].trim();
-      const description = (yaml.match(/^description:\s*(.+)$/m) || [, ''])[1].trim();
+      const name = (yaml.match(/^name:\s*(.+)$/m)?.[1] ?? basename(f, '.md')).trim();
+      const description = (yaml.match(/^description:\s*(.+)$/m)?.[1] ?? '').trim();
       agents.push({
         name,
         description,

@@ -121,7 +121,7 @@ const SUFFIX = {
 
   // -------- AgentDB causal/graph --------
   causal_: ' Use when native bug tracker / postmortem doc is wrong because you want machine-readable cause→effect links queryable via Cypher. For human-readable postmortems, native markdown is fine.',
-  graph_: ' Use when native grep across files is wrong because you want typed entity-relation traversal — \"all decisions related to ADR-097\", \"all peers signed by this Ed25519 key\". For literal text search, native Grep is faster.',
+  graph_: ' Use when native grep across files is wrong because you want typed entity-relation traversal — "all decisions related to ADR-097", "all peers signed by this Ed25519 key". For literal text search, native Grep is faster.',
 
   // -------- ReasoningBank / search --------
   reasoningbank_: ' Use when native Task is wrong because you want learned-trajectory replay — past successful approaches retrieved by current-task similarity. Pair with reasoningbank_judge + reasoningbank_distill to close the learning loop. For one-shot work without learning, native Task is fine.',

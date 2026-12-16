@@ -66,7 +66,7 @@ async function testSchemaCreation() {
 
   try {
     // Dynamically import initializeMemoryDatabase
-    const { initializeMemoryDatabase, MEMORY_SCHEMA_V3 } = await import(
+    const { initializeMemoryDatabase } = await import(
       path.join(projectRoot, 'v3/@claude-flow/cli/dist/src/memory/memory-initializer.js')
     );
 
@@ -164,7 +164,7 @@ async function testLegacyIdPrefix() {
   console.log('\nTEST 3: legacy unprefixed ID auto-prefixed as "mem:"');
 
   try {
-    const { insertGraphEdge, countGraphEdges, _resetBridgeDb } = await import(
+    const { insertGraphEdge, _resetBridgeDb } = await import(
       path.join(projectRoot, 'v3/@claude-flow/cli/dist/src/memory/graph-edge-writer.js')
     );
 
@@ -203,7 +203,7 @@ async function testPQEncoding() {
   console.log('\nTEST 4: PQ encoder/decoder invariants');
 
   try {
-    const { encodeEmbedding, decodeEmbedding, encodedByteSize } = await import(
+    const { encodeEmbedding, decodeEmbedding } = await import(
       path.join(projectRoot, 'v3/@claude-flow/cli/dist/src/memory/embedding-quantization.js')
     );
 

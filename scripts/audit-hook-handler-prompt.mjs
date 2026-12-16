@@ -21,8 +21,8 @@
  *   node scripts/audit-hook-handler-prompt.mjs --json   # machine-readable report
  */
 
-import { readFileSync, readdirSync, statSync } from 'node:fs';
-import { join, relative } from 'node:path';
+import { readFileSync, statSync } from 'node:fs';
+import { join } from 'node:path';
 
 const REPO_ROOT = process.cwd();
 const JSON_OUT = process.argv.includes('--json');

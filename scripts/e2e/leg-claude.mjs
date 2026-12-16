@@ -2,7 +2,7 @@
 // Live (RUFLO_E2E_LIVE=1): a real headless `claude -p` (haiku) in an isolated HOME/CLAUDE_CONFIG_DIR with the mods loaded from this checkout.
 // Auth: ONLY the access token is copied into the throwaway config (no refresh token, so the real login cannot rotate); shredded at the end.
 import { spawn } from 'node:child_process'
-import { mkdirSync, writeFileSync, readFileSync, readdirSync, statSync, chmodSync, existsSync } from 'node:fs'
+import { mkdirSync, writeFileSync, readFileSync, readdirSync, chmodSync, existsSync } from 'node:fs'
 import { join, resolve } from 'node:path'
 import { homedir } from 'node:os'
 import { recorder, sandbox, run, mcpClient, spend, redact, addSecret, readJson } from './lib.mjs'
@@ -61,30 +61,30 @@ export async function claudeLeg({ cli, live }) {
   return rec.rows
 }
 
-function claudeSession({ env, cwd, args, prompts, timeout = 240_000 }) {
-  return new Promise(async resolveSession => {
-    const p = spawn('claude', args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] })
-    let buf = '', err = '', onResult
-    const events = []
-    p.stderr.on('data', d => { err += d })
-    p.stdout.on('data', d => {
-      buf += d
-      let i
-      while ((i = buf.indexOf('\n')) >= 0) {
-        const line = buf.slice(0, i); buf = buf.slice(i + 1)
-        try { const m = JSON.parse(line); events.push(m); if (m.type === 'result' && onResult) onResult(m) } catch { /* not json */ }
-      }
-    })
-    const results = []
-    for (const text of prompts) {
-      const done = new Promise(r => { onResult = r })
-      p.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`)
-      results.push(await Promise.race([done, new Promise(r => setTimeout(() => r({ result: '(timeout)', is_error: true }), timeout))]))
+// An async function, not `new Promise(async ...)`: a throw here (e.g. from
+// stdin.write) now rejects at the caller instead of leaving it waiting forever.
+async function claudeSession({ env, cwd, args, prompts, timeout = 240_000 }) {
+  const p = spawn('claude', args, { cwd, env, stdio: ['pipe', 'pipe', 'pipe'] })
+  let buf = '', err = '', onResult
+  const events = []
+  p.stderr.on('data', d => { err += d })
+  p.stdout.on('data', d => {
+    buf += d
+    let i
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i); buf = buf.slice(i + 1)
+      try { const m = JSON.parse(line); events.push(m); if (m.type === 'result' && onResult) onResult(m) } catch { /* not json */ }
     }
-    p.stdin.end()
-    await new Promise(r => { const t = setTimeout(() => (p.kill('SIGKILL'), r()), 15_000); p.on('close', () => (clearTimeout(t), r())) })
-    resolveSession({ results, events, err })
   })
+  const results = []
+  for (const text of prompts) {
+    const done = new Promise(r => { onResult = r })
+    p.stdin.write(`${JSON.stringify({ type: 'user', message: { role: 'user', content: text } })}\n`)
+    results.push(await Promise.race([done, new Promise(r => setTimeout(() => r({ result: '(timeout)', is_error: true }), timeout))]))
+  }
+  p.stdin.end()
+  await new Promise(r => { const t = setTimeout(() => (p.kill('SIGKILL'), r()), 15_000); p.on('close', () => (clearTimeout(t), r())) })
+  return { results, events, err }
 }
 
 async function liveClaude({ cli, rec, sb, proj }) {

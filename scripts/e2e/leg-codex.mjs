@@ -100,7 +100,6 @@ async function liveCodex({ bin, cli, rec, sb, env, codexHome, proj }) {
     events = r.out.split('\n').map(l => { try { return JSON.parse(l) } catch { return undefined } }).filter(Boolean)
     calls = events.filter(e => e.type === 'item.completed' && e.item?.type === 'mcp_tool_call' && e.item.server === 'ruflo')
   } while (!calls.some(e => !e.item.error) && attempts < 2) // one retry: a small model sometimes answers without calling the tool; the harness records the attempts
-  const text = redact(r.out)
   const final = [...events].reverse().map(e => e.item?.text ?? e.message ?? '').find(Boolean) ?? ''
   const finalMsg = [...events].reverse().find(e => e.item?.type === 'agent_message')?.item?.text ?? ''
   rec.check('live: codex exec (OpenRouter provider, read-only) reports the stored key it found through the ruflo MCP tools', r.code === 0 && String(finalMsg).includes(canary), `exit=${r.code} ${Math.round((Date.now() - t0) / 1000)}s attempts=${attempts} final=${String(final).slice(0, 80)}`)

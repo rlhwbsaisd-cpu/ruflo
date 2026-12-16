@@ -19,11 +19,10 @@
  *   node scripts/smoke-memory-db-path.mjs
  */
 
-import { strictEqual, ok } from 'node:assert';
-import { mkdirSync, rmSync, existsSync } from 'node:fs';
+import { ok } from 'node:assert';
+import { mkdirSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve as pathResolve } from 'node:path';
-import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -43,21 +42,9 @@ function check(label, fn) {
   }
 }
 
-async function checkAsync(label, fn) {
-  try {
-    await fn();
-    console.log(`  [PASS] ${label}`);
-    passed++;
-  } catch (err) {
-    console.error(`  [FAIL] ${label}: ${err.message}`);
-    failed++;
-  }
-}
-
 // ─── 1. Unit-test resolveDbPath() directly ──────────────────────────────────
 console.log('\n[smoke-memory-db-path] 1. resolveDbPath() unit tests');
 
-const require = createRequire(import.meta.url);
 // Build the CLI if dist doesn't exist
 let resolveDbPath;
 try {

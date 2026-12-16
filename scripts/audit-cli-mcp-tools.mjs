@@ -59,7 +59,7 @@ function resolveImportPath(spec) {
 }
 function registeredToolSourceFiles() {
   const src = readFileSync(MCP_CLIENT, 'utf-8');
-  const regBlock = (src.match(/registerTools\(\[([\s\S]*?)\]\);/) || [, ''])[1];
+  const regBlock = src.match(/registerTools\(\[([\s\S]*?)\]\);/)?.[1] ?? '';
   // collect spread identifiers (strip trailing () if it's `...getX()`)
   const idents = new Set();
   for (const m of regBlock.matchAll(/\.\.\.\s*([A-Za-z_$][\w$]*)\s*\(?\s*\)?/g)) idents.add(m[1]);

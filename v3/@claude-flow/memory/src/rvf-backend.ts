@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { readFile, writeFile, mkdir, rename } from 'node:fs/promises';
+import { existsSync, constants as fsConstants } from 'node:fs';
+import { readFile, writeFile, mkdir, rename, copyFile } from 'node:fs/promises';
 import { dirname, resolve } from 'node:path';
 import type {
   IMemoryBackend,
@@ -196,6 +196,33 @@ const DEFAULT_M = 16;
 const DEFAULT_EF_CONSTRUCTION = 200;
 const DEFAULT_MAX_ELEMENTS = 100000;
 const DEFAULT_PERSIST_INTERVAL = 30000;
+const MAX_HEADER_SIZE = 10 * 1024 * 1024; // 10MB max header
+
+function isRvfHeader(v: unknown): v is RvfHeader {
+  if (!v || typeof v !== 'object') return false;
+  const h = v as Partial<RvfHeader>;
+  return typeof h.version === 'number' && Number.isInteger(h.entryCount) && (h.entryCount as number) >= 0;
+}
+
+/** One stored entry, or null when it is not JSON for a usable MemoryEntry. */
+function parseStoredEntry(json: string): MemoryEntry | null {
+  let v: unknown;
+  try {
+    v = JSON.parse(json);
+  } catch {
+    return null;
+  }
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return null;
+  const e = v as Record<string, unknown>;
+  if (typeof e.id !== 'string' || e.id === '' || typeof e.key !== 'string' || typeof e.namespace !== 'string') {
+    return null;
+  }
+  if (e.embedding != null) {
+    if (!Array.isArray(e.embedding)) return null;
+    e.embedding = new Float32Array(e.embedding as number[]);
+  }
+  return e as unknown as MemoryEntry;
+}
 
 /**
  * Pure-TS RVF backend: entries live in memory and persist to a single
@@ -236,6 +263,12 @@ export class RvfBackend implements IMemoryBackend {
   private dirty = false;
   private persisting = false;
   private persistTimer: ReturnType<typeof setInterval> | null = null;
+  /**
+   * What could not be read from the file at databasePath, or null when it was
+   * read whole (or there was none). The next persist copies the file aside
+   * before rewriting it, so what could not be read is not lost.
+   */
+  private unreadOnDisk: string | null = null;
   private queryTimes: number[] = [];
   private searchTimes: number[] = [];
 
@@ -579,49 +612,75 @@ export class RvfBackend implements IMemoryBackend {
     if (this.config.databasePath === ':memory:') return;
     if (!existsSync(this.config.databasePath)) return;
 
+    let problem: string | null;
     try {
       const raw = await readFile(this.config.databasePath);
-      if (raw.length < 8) return;
-
-      const magic = String.fromCharCode(raw[0], raw[1], raw[2], raw[3]);
-      if (magic !== MAGIC) return;
-
-      const headerLen = raw.readUInt32LE(4);
-      const MAX_HEADER_SIZE = 10 * 1024 * 1024; // 10MB max header
-      if (headerLen > MAX_HEADER_SIZE || 8 + headerLen > raw.length) return;
-      const headerJson = raw.subarray(8, 8 + headerLen).toString('utf-8');
-      let header: RvfHeader;
-      try {
-        header = JSON.parse(headerJson);
-      } catch {
-        if (this.config.verbose) console.error('[RvfBackend] Corrupt RVF header');
-        return;
-      }
-      if (!header || typeof header.entryCount !== 'number' || typeof header.version !== 'number') return;
-
-      let offset = 8 + headerLen;
-      for (let i = 0; i < header.entryCount; i++) {
-        if (offset + 4 > raw.length) break;
-        const entryLen = raw.readUInt32LE(offset);
-        offset += 4;
-        if (offset + entryLen > raw.length) break;
-
-        const entryJson = raw.subarray(offset, offset + entryLen).toString('utf-8');
-        offset += entryLen;
-
-        const parsed = JSON.parse(entryJson);
-        if (parsed.embedding) parsed.embedding = new Float32Array(parsed.embedding);
-
-        const entry: MemoryEntry = parsed;
-        this.entries.set(entry.id, entry);
-        this.keyIndex.set(this.compositeKey(entry.namespace, entry.key), entry.id);
-        if (entry.embedding && this.hnswIndex) await this.hnswIndex.add(entry.id, entry.embedding);
-      }
+      problem = raw.length === 0 ? null : await this.loadSnapshot(raw);
     } catch (err) {
-      if (this.config.verbose) {
-        console.error('[RvfBackend] Error loading from disk:', err);
-      }
+      problem = `could not be loaded (${err instanceof Error ? err.message : String(err)})`;
     }
+    if (problem) {
+      this.unreadOnDisk = problem;
+      console.warn(
+        `[RvfBackend] ${this.config.databasePath} ${problem}; ` +
+        'it will be copied aside before it is next rewritten.',
+      );
+    }
+  }
+
+  /**
+   * Load the entries of an RVF snapshot. A bad entry is skipped and the rest
+   * still load. Returns what could not be read, or null when nothing was lost.
+   */
+  private async loadSnapshot(raw: Buffer): Promise<string | null> {
+    if (raw.length < 8 || raw.toString('latin1', 0, 4) !== MAGIC) return 'is not an RVF file';
+    const headerLen = raw.readUInt32LE(4);
+    if (headerLen > MAX_HEADER_SIZE || 8 + headerLen > raw.length) return 'has a damaged header';
+    let header: unknown;
+    try {
+      header = JSON.parse(raw.toString('utf-8', 8, 8 + headerLen));
+    } catch {
+      return 'has a damaged header';
+    }
+    if (!isRvfHeader(header)) return 'has a damaged header';
+
+    let offset = 8 + headerLen;
+    let loaded = 0;
+    for (let i = 0; i < header.entryCount; i++) {
+      if (offset + 4 > raw.length) break;
+      const entryLen = raw.readUInt32LE(offset);
+      offset += 4;
+      if (offset + entryLen > raw.length) break;
+
+      const entry = parseStoredEntry(raw.toString('utf-8', offset, offset + entryLen));
+      offset += entryLen;
+      if (!entry) continue;
+
+      this.entries.set(entry.id, entry);
+      this.keyIndex.set(this.compositeKey(entry.namespace, entry.key), entry.id);
+      if (entry.embedding && this.hnswIndex) await this.hnswIndex.add(entry.id, entry.embedding);
+      loaded++;
+    }
+    const lost = header.entryCount - loaded;
+    return lost > 0 ? `has ${lost} of ${header.entryCount} entries that could not be read` : null;
+  }
+
+  /**
+   * Copy the file that could not be read whole to `<path>.corrupt-<time>`.
+   * If the copy fails, the persist fails too and the file stays as it was.
+   */
+  private async keepUnreadFile(): Promise<void> {
+    if (existsSync(this.config.databasePath)) {
+      const copy = `${this.config.databasePath}.corrupt-${Date.now()}`;
+      try {
+        await copyFile(this.config.databasePath, copy, fsConstants.COPYFILE_EXCL);
+      } catch (err) {
+        console.warn(`[RvfBackend] could not copy ${this.config.databasePath} aside, so it was not rewritten:`, err);
+        throw err;
+      }
+      console.warn(`[RvfBackend] kept the file that could not be read whole as ${copy}`);
+    }
+    this.unreadOnDisk = null;
   }
 
   private persistQueue: Promise<void> = Promise.resolve();
@@ -680,6 +739,8 @@ export class RvfBackend implements IMemoryBackend {
     headerLenBuf.writeUInt32LE(headerBuf.length, 0);
 
     const output = Buffer.concat([magicBuf, headerLenBuf, headerBuf, ...entryBuffers]);
+
+    if (this.unreadOnDisk !== null) await this.keepUnreadFile();
 
     // Atomic write: write to temp file then rename (crash-safe)
     const tmpPath = this.config.databasePath + '.tmp';

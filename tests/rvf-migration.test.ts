@@ -187,11 +187,8 @@ describe('RvfMigrator', () => {
       assert.equal(result.sourceFormat, 'json');
     });
 
-    it('returns no-op for RVF source', async () => {
-      const rvfPath = join(tmpDir, 'existing.rvf');
-      const targetPath = join(tmpDir, 'target.rvf');
-
-      // Create a valid RVF file with at least one entry so it persists
+    async function createRvf(rvfPath: string): Promise<void> {
+      // A valid RVF file with at least one entry so it persists
       const backend = new RvfBackend({ databasePath: rvfPath });
       await backend.initialize();
       await backend.store({
@@ -201,8 +198,33 @@ describe('RvfMigrator', () => {
         references: [], accessCount: 0, lastAccessedAt: Date.now(),
       });
       await backend.shutdown();
+    }
+
+    it('copies an RVF source into a different target', async () => {
+      const rvfPath = join(tmpDir, 'existing.rvf');
+      const targetPath = join(tmpDir, 'target.rvf');
+      await createRvf(rvfPath);
 
       const result = await RvfMigrator.autoMigrate(rvfPath, targetPath);
+      assert.equal(result.success, true);
+      assert.equal(result.entriesMigrated, 1);
+      assert.equal(result.sourceFormat, 'rvf');
+
+      const target = new RvfBackend({ databasePath: targetPath });
+      await target.initialize();
+      try {
+        const copied = await target.get('x');
+        assert.equal(copied?.content, 'test');
+      } finally {
+        await target.shutdown();
+      }
+    });
+
+    it('returns no-op when the RVF source is the target', async () => {
+      const rvfPath = join(tmpDir, 'existing.rvf');
+      await createRvf(rvfPath);
+
+      const result = await RvfMigrator.autoMigrate(rvfPath, rvfPath);
       assert.equal(result.success, true);
       assert.equal(result.entriesMigrated, 0);
       assert.equal(result.sourceFormat, 'rvf');

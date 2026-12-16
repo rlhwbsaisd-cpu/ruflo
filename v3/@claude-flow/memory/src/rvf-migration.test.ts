@@ -1,13 +1,13 @@
 /**
- * RvfMigrator (src/rvf-migration.ts): the public JSON / SQLite <-> RVF migration
- * utility, exported from the package index and untested until now.
+ * RvfMigrator (src/rvf-migration.ts): the public JSON / SQLite / RVF -> RVF
+ * migration utility, exported from the package index.
  *
  * Real files only. Each test works in its own temp directory, builds its source
  * with the real SQLiteBackend / SqlJsBackend (or raw bytes), and reads the RVF
  * result back through RvfBackend.
  *
- * `it.fails` marks a known bug: the test states the correct behaviour and fails
- * today. Once the bug is fixed vitest reports it as failing; make it a plain `it`.
+ * Comments that start "Current behaviour" pin a quirk that is kept on purpose
+ * for now; a change to it should be a decision, not an accident.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -200,24 +200,28 @@ describe('RvfMigrator.fromJsonFile', () => {
     expect(out[0].id).not.toBe(out[1].id);
   });
 
-  it.fails('reports a null item as an error instead of rejecting', async () => {
+  it('reports a null item as an error and still migrates the rest of its batch', async () => {
     const result = await RvfMigrator.fromJsonFile(writeFile('in.json', [asJson(entry()), null]), p('out.rvf'));
-    expect(result).toMatchObject({ success: false, entriesMigrated: 1 });
-    expect(result.errors).toHaveLength(1);
+    expect(result).toMatchObject({ success: false, entriesMigrated: 1, errors: ['Entry 1: not an object'] });
+    expect((await readRvf(p('out.rvf'))).map((e) => e.id)).toEqual(['entry-1']);
   });
 
-  it('currently rejects on a null item, losing the valid entries of its batch', async () => {
-    // fillDefaults(null) throws, then the catch block reads `item.id` on null and throws again.
-    await expect(
-      RvfMigrator.fromJsonFile(writeFile('in.json', [asJson(entry()), null]), p('out.rvf')),
-    ).rejects.toThrow(TypeError);
-    expect(existsSync(p('out.rvf'))).toBe(false);
+  it('treats a top-level null as one bad item rather than crashing', async () => {
+    const result = await RvfMigrator.fromJsonFile(writeFile('in.json', 'null'), p('out.rvf'));
+    expect(result).toMatchObject({ success: false, entriesMigrated: 0, errors: ['Entry 0: not an object'] });
   });
 
-  it.fails('rejects items that are not objects instead of storing empty entries', async () => {
-    // Today 42, "text" and true each become an entry with a generated id and empty content.
-    const result = await RvfMigrator.fromJsonFile(writeFile('in.json', [42, 'text', true]), p('out.rvf'));
+  it('rejects items that are not objects instead of storing empty entries', async () => {
+    const result = await RvfMigrator.fromJsonFile(writeFile('in.json', [42, 'text', true, [1]]), p('out.rvf'));
     expect(result).toMatchObject({ success: false, entriesMigrated: 0 });
+    expect(result.errors).toEqual([0, 1, 2, 3].map((n) => `Entry ${n}: not an object`));
+    expect(await readRvf(p('out.rvf'))).toEqual([]);
+  });
+
+  it('numbers bad items by their position across batches', async () => {
+    const items = [asJson(entry({ id: 'a' })), asJson(entry({ id: 'b', key: 'b' })), asJson(entry({ id: 'c', key: 'c' })), 7];
+    const result = await RvfMigrator.fromJsonFile(writeFile('in.json', items), p('out.rvf'), { batchSize: 2 });
+    expect(result).toMatchObject({ entriesMigrated: 3, errors: ['Entry 3: not an object'] });
   });
 
   it('does not pollute Object.prototype through __proto__ keys', async () => {
@@ -227,8 +231,8 @@ describe('RvfMigrator.fromJsonFile', () => {
     expect(({} as Record<string, unknown>).polluted).toBeUndefined();
   });
 
-  it.fails('strips __proto__ keys from metadata, as the SQLite backends do with safeJsonParse', async () => {
-    // Today the key survives as an own property, so Object.assign({}, metadata) gets a
+  it('strips __proto__ keys from metadata, as the SQLite backends do with safeJsonParse', async () => {
+    // Kept as an own property, the key would give Object.assign({}, metadata) a
     // prototype that says isAdmin: true.
     const text = '[{"id":"p","key":"k","metadata":{"note":"x","__proto__":{"isAdmin":true}}}]';
     await RvfMigrator.fromJsonFile(writeFile('in.json', text), p('out.rvf'));
@@ -254,11 +258,14 @@ describe('RvfMigrator.fromSqlite', () => {
     });
   });
 
-  it.fails('keeps owner, access level, timestamps, expiry and access count', async () => {
-    // Both SQLite backends store these as owner_id, access_level, created_at, updated_at,
-    // expires_at, access_count and last_accessed_at; fillDefaults reads the camelCase names.
+  it.each([
+    ['SQLiteBackend', sqliteBackendDb],
+    ['SqlJsBackend', sqlJsBackendDb],
+  ])('keeps owner, access level, timestamps, expiry and access count (%s)', async (_label, makeDb) => {
+    // Both backends store these as owner_id, access_level, created_at, updated_at,
+    // expires_at, access_count and last_accessed_at.
     const e = entry();
-    await RvfMigrator.fromSqlite(await sqliteBackendDb('mem.db', [e]), p('out.rvf'));
+    await RvfMigrator.fromSqlite(await makeDb('mem.db', [e]), p('out.rvf'));
     const [out] = await readRvf(p('out.rvf'));
     expect(out).toMatchObject({
       ownerId: e.ownerId, accessLevel: e.accessLevel, createdAt: e.createdAt, updatedAt: e.updatedAt,
@@ -266,19 +273,14 @@ describe('RvfMigrator.fromSqlite', () => {
     });
   });
 
-  it('currently drops or resets the snake_case columns', async () => {
-    const before = Date.now();
-    await RvfMigrator.fromSqlite(await sqlJsBackendDb('mem.db', [entry()]), p('out.rvf'));
+  it('turns NULL owner and expiry columns into absent fields, not null', async () => {
+    await RvfMigrator.fromSqlite(await sqlJsBackendDb('mem.db', [entry({ ownerId: undefined, expiresAt: undefined })]), p('out.rvf'));
     const [out] = await readRvf(p('out.rvf'));
     expect(out.ownerId).toBeUndefined();
-    expect(out.expiresAt).toBeUndefined(); // an entry that should expire never does
-    expect(out.accessLevel).toBe('private'); // 'team' before
-    expect(out.accessCount).toBe(0);
-    expect(out.createdAt).toBeGreaterThanOrEqual(before); // the original 2020 timestamp is gone
+    expect(out.expiresAt).toBeUndefined();
   });
 
-  it.fails('keeps the embeddings SQLiteBackend stores in memory_embeddings', async () => {
-    // Only memory_entries is read; SQLiteBackend keeps vectors in a separate table.
+  it('keeps the embeddings SQLiteBackend stores in memory_embeddings', async () => {
     await RvfMigrator.fromSqlite(await sqliteBackendDb('mem.db', [entry()]), p('out.rvf'));
     const [out] = await readRvf(p('out.rvf'));
     expect(out.embedding && Array.from(out.embedding)).toEqual([0.25, -0.5, 1, 2]);
@@ -296,9 +298,7 @@ describe('RvfMigrator.fromSqlite', () => {
     expect(out).toMatchObject({ id: 'row-1', tags: [], metadata: {}, references: ['r1'] });
   });
 
-  it.fails('strips __proto__ keys from metadata read from database rows', async () => {
-    // SQLiteBackend and SqlJsBackend parse these columns with safeJsonParse; the migrator
-    // uses JSON.parse, so the key survives into the RVF file.
+  it('strips __proto__ keys from metadata read from database rows, as the backends do', async () => {
     const metadata = '{"note":"x","__proto__":{"isAdmin":true}}';
     await RvfMigrator.fromSqlite(rawRowDb('raw.db', { tags: '[]', metadata, references: '[]' }), p('out.rvf'));
     const [out] = await readRvf(p('out.rvf'));
@@ -325,8 +325,7 @@ describe('RvfMigrator.toJsonFile', () => {
     expect(readdirSync(p('out/nested'))).toEqual(['back.json']);
   });
 
-  it.fails('exports expired entries too', async () => {
-    // toJsonFile reads with query(), which skips entries whose expiresAt has passed.
+  it('exports expired entries too: an export is a backup, not a live read', async () => {
     const items = [entry({ id: 'live', key: 'live' }), entry({ id: 'expired', key: 'expired', expiresAt: 1_700_000_000_000 })];
     await RvfMigrator.fromJsonFile(writeFile('in.json', items.map(asJson)), p('mid.rvf'));
     expect(await readRvf(p('mid.rvf'))).toHaveLength(2);
@@ -369,11 +368,15 @@ describe('RvfMigrator.autoMigrate', () => {
     expect(await readRvf(p('store.rvf'))).toHaveLength(1);
   });
 
-  it.fails('copies an RVF source to a different target', async () => {
-    // Today it reports success with 0 entries and never creates the target.
-    await RvfMigrator.fromJsonFile(writeFile('in.json', [asJson(entry())]), p('source.rvf'));
+  it('copies an RVF source into a different target, expired entries included', async () => {
+    const items = [entry({ id: 'live', key: 'live' }), entry({ id: 'expired', key: 'expired', expiresAt: 1_700_000_000_000 })];
+    await RvfMigrator.fromJsonFile(writeFile('in.json', items.map(asJson)), p('source.rvf'));
+    await RvfMigrator.fromJsonFile(writeFile('t.json', [asJson(entry({ id: 'already', key: 'already' }))]), p('target.rvf'));
     const result = await RvfMigrator.autoMigrate(p('source.rvf'), p('target.rvf'));
-    expect(result.success).toBe(true);
-    expect(await readRvf(p('target.rvf'))).toHaveLength(1);
+    expect(result).toMatchObject({ success: true, entriesMigrated: 2, sourceFormat: 'rvf', targetFormat: 'rvf', errors: [] });
+    expect((await readRvf(p('target.rvf'))).map(asJson)).toEqual(
+      [entry({ id: 'already', key: 'already' }), ...items].sort(byId).map(asJson),
+    );
+    expect(await readRvf(p('source.rvf'))).toHaveLength(2);
   });
 });

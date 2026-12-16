@@ -212,7 +212,9 @@ export class ReasoningBank extends EventEmitter {
   constructor(config: Partial<ReasoningBankConfig> = {}) {
     super();
     this.config = { ...DEFAULT_CONFIG, ...config };
-    this.embeddingService = new FallbackEmbeddingService(this.config.dimensions);
+    this.embeddingService = new FallbackEmbeddingService(this.config.dimensions, {
+      hashOnly: this.config.useMockEmbeddings === true,
+    });
   }
 
   /**
@@ -976,15 +978,26 @@ class RealEmbeddingService implements IEmbeddingService {
 export class FallbackEmbeddingService implements IEmbeddingService {
   private dimensions: number;
   private cache: Map<string, Float32Array> = new Map();
+  private hashOnly: boolean;
 
-  constructor(dimensions: number = 384) {
+  /**
+   * @param options.hashOnly skip the agentic-flow subprocess and hash locally. ReasoningBank
+   * sets it for `useMockEmbeddings`: on Linux and macOS that subprocess is a real
+   * `npx agentic-flow@alpha` run per uncached text (up to 10 s each, and a registry fetch),
+   * which mock embeddings must not do.
+   */
+  constructor(dimensions: number = 384, options: { hashOnly?: boolean } = {}) {
     this.dimensions = dimensions;
+    this.hashOnly = options.hashOnly ?? false;
   }
 
   async embed(text: string): Promise<Float32Array> {
     const cacheKey = text.slice(0, 200);
     if (this.cache.has(cacheKey)) {
       return this.cache.get(cacheKey)!;
+    }
+    if (this.hashOnly) {
+      return this.hashEmbed(text);
     }
 
     // Try agentic-flow ONNX embeddings first. Use the async execFile, not

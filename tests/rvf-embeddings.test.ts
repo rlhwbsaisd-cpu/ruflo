@@ -530,7 +530,7 @@ describe('RvfEmbeddingService', () => {
     it('fires embed_start and embed_complete for new embeddings', async () => {
       const svc = new RvfEmbeddingService({ provider: 'rvf', dimensions: 16 });
       const events: string[] = [];
-      svc.addEventListener((e) => events.push(e.type));
+      svc.addEventListener((e) => { events.push(e.type); });
 
       await svc.embed('event-test');
 
@@ -544,7 +544,7 @@ describe('RvfEmbeddingService', () => {
       const events: string[] = [];
       await svc.embed('hit-test'); // first call (miss)
 
-      svc.addEventListener((e) => events.push(e.type));
+      svc.addEventListener((e) => { events.push(e.type); });
       await svc.embed('hit-test'); // second call (hit)
 
       assert.ok(events.includes('cache_hit'));

@@ -93,6 +93,7 @@
   "scripts": {
     "build": "tsc",
     "check:metaharness-pins": "node ../../../scripts/check-metaharness-pins.mjs",
+    "lint": "eslint --rulesdir scripts/eslint-rules --ext .ts,.mts,.cts src",
     "test": "vitest run",
     "test:real-binary": "vitest run --config vitest.real-binary.config.ts",
     "test:plugin-store": "npx tsx src/plugins/tests/standalone-test.ts",
@@ -104,6 +105,9 @@
     "publish:all": "./scripts/publish.sh"
   },
   "devDependencies": {
+    "@typescript-eslint/eslint-plugin": "^8.76.0",
+    "@typescript-eslint/parser": "^8.76.0",
+    "eslint": "^8.57.1",
     "tsx": "^4.19.0",
     "vitest": "^4.1.0"
   },

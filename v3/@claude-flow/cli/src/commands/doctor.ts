@@ -37,6 +37,7 @@ const execFileAsync = promisify(execFile);
  * Critical for Windows where PATH may not be inherited properly
  */
 async function runCommand(command: string, timeoutMs: number = 5000): Promise<string> {
+  // eslint-disable-next-line no-dynamic-shell-command -- callers pass fixed version/df probes only
   const { stdout } = await execAsync(command, {
     encoding: 'utf8' as BufferEncoding,
     timeout: timeoutMs,

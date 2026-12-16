@@ -85,6 +85,7 @@ function saveGitHubStore(store: GitHubStore): void {
  */
 function run(cmd: string, cwd?: string): string | null {
   try {
+    // eslint-disable-next-line no-dynamic-shell-command -- callers pass fixed strings only (SECURITY note above)
     return execSync(cmd, { encoding: 'utf-8', timeout: 15000, cwd: cwd || getProjectCwd(), stdio: ['pipe', 'pipe', 'pipe'] }).trim();
   } catch {
     return null;

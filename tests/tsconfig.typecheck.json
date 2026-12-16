@@ -1,0 +1,20 @@
+{
+  // Type-checks the TypeScript suites in tests/ (CI "test" job). vitest strips
+  // types without checking them, so without this, drift between a suite and
+  // the contracts it exercises passes silently. Non-default name so vite does
+  // not pick it up when it transforms these files. Needs a root `npm ci` and
+  // the @claude-flow/security build, as in CI.
+  "compilerOptions": {
+    "strict": true,
+    // As v3/tsconfig.base.json: the sources these suites import are written
+    // to it, and the root lockfile has no @types/better-sqlite3.
+    "noImplicitAny": false,
+    "noEmit": true,
+    "target": "ES2022",
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "types": ["node"],
+    "skipLibCheck": true
+  },
+  "include": ["*.test.ts"]
+}

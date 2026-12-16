@@ -1,9 +1,9 @@
 /**
- * ReasoningBank({ useMockEmbeddings: true }) kept FallbackEmbeddingService's agentic-flow
- * subprocess: an `npx agentic-flow@alpha embeddings generate` run per uncached text, up to 10 s
- * each, plus a registry fetch. Windows refuses to spawn npx.cmd without a shell, so there it fell
- * straight through to the hash and the suites took about a second; on Linux guidance-provider and
- * reasoningbank took 3 to 5 minutes and timed out in CI. Mock embeddings stay in the process.
+ * ReasoningBank({ useMockEmbeddings: true }) ran FallbackEmbeddingService's `npx agentic-flow@alpha`
+ * subprocess per uncached text, up to 10 s each plus a registry fetch. Windows refuses to spawn
+ * npx.cmd without a shell, so there the suites took about a second; on Linux guidance-provider and
+ * reasoningbank took 3 to 5 minutes and timed out in CI. A bank on mock embeddings starts no
+ * process; fallback-embedding-async-4410 covers the service on its own.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -22,7 +22,7 @@ vi.mock('child_process', async (importOriginal) => {
   return { ...actual, default: { ...actual, execFile }, execFile };
 });
 
-import { FallbackEmbeddingService, ReasoningBank } from '../reasoningbank/index.js';
+import { ReasoningBank } from '../reasoningbank/index.js';
 
 const dirs: string[] = [];
 
@@ -32,18 +32,6 @@ afterEach(() => {
 });
 
 describe('mock embeddings never start a subprocess', () => {
-  it('hashOnly embeds locally, deterministically and normalized', async () => {
-    const service = new FallbackEmbeddingService(16, { hashOnly: true });
-
-    const first = await service.embed('retry the flaky step');
-    const second = await service.embed('retry the flaky step');
-
-    expect(spawned.files).toEqual([]);
-    expect(first).toHaveLength(16);
-    expect(Array.from(second)).toEqual(Array.from(first));
-    expect(Math.hypot(...first)).toBeCloseTo(1, 5);
-  });
-
   it('a ReasoningBank with useMockEmbeddings stores and searches without one', async () => {
     const dir = mkdtempSync(join(tmpdir(), 'rb-mock-embeddings-'));
     dirs.push(dir);
@@ -54,13 +42,5 @@ describe('mock embeddings never start a subprocess', () => {
     await bank.searchPatterns('input validation', 3);
 
     expect(spawned.files).toEqual([]);
-  });
-
-  it('without it the agentic-flow subprocess is still tried first', async () => {
-    const service = new FallbackEmbeddingService(16);
-
-    await service.embed('probe');
-
-    expect(spawned.files).toEqual([process.platform === 'win32' ? 'npx.cmd' : 'npx']);
   });
 });

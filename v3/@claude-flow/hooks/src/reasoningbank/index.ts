@@ -212,9 +212,7 @@ export class ReasoningBank extends EventEmitter {
   constructor(config: Partial<ReasoningBankConfig> = {}) {
     super();
     this.config = { ...DEFAULT_CONFIG, ...config };
-    this.embeddingService = new FallbackEmbeddingService(this.config.dimensions, {
-      hashOnly: this.config.useMockEmbeddings === true,
-    });
+    this.embeddingService = new FallbackEmbeddingService(this.config.dimensions);
   }
 
   /**
@@ -972,23 +970,20 @@ class RealEmbeddingService implements IEmbeddingService {
 }
 
 /**
- * Fallback embedding service (agentic-flow ONNX, then hash-based)
- * @internal Exported for the event-loop blocking regression test.
+ * Fallback embedding service: a deterministic hash of the text, computed in the process.
+ *
+ * It used to run `npx agentic-flow@alpha embeddings generate <text>` first, per uncached text
+ * (#4410 made that call async). agentic-flow has no such subcommand: it printed its CLI help, the
+ * JSON parse failed, and every call ended in this hash after up to 10 s, a registry fetch, and a
+ * run of a deprecated release. Real embeddings come from RealEmbeddingService.
+ * @internal Exported for the regression tests.
  */
 export class FallbackEmbeddingService implements IEmbeddingService {
   private dimensions: number;
   private cache: Map<string, Float32Array> = new Map();
-  private hashOnly: boolean;
 
-  /**
-   * @param options.hashOnly skip the agentic-flow subprocess and hash locally. ReasoningBank
-   * sets it for `useMockEmbeddings`: on Linux and macOS that subprocess is a real
-   * `npx agentic-flow@alpha` run per uncached text (up to 10 s each, and a registry fetch),
-   * which mock embeddings must not do.
-   */
-  constructor(dimensions: number = 384, options: { hashOnly?: boolean } = {}) {
+  constructor(dimensions: number = 384) {
     this.dimensions = dimensions;
-    this.hashOnly = options.hashOnly ?? false;
   }
 
   async embed(text: string): Promise<Float32Array> {
@@ -996,37 +991,7 @@ export class FallbackEmbeddingService implements IEmbeddingService {
     if (this.cache.has(cacheKey)) {
       return this.cache.get(cacheKey)!;
     }
-    if (this.hashOnly) {
-      return this.hashEmbed(text);
-    }
-
-    // Try agentic-flow ONNX embeddings first. Use the async execFile, not
-    // execFileSync: the latter blocked the event loop for up to 10 s per
-    // embedding whenever the primary path was unavailable (#4410).
-    try {
-      const { execFile } = await import('child_process');
-      // Pass text as an argument array (shell:false), so a prompt cannot
-      // become a shell command.
-      const safeText = text.slice(0, 500).replace(/[\x00-\x1f]/g, ''); // Remove control chars
-      const result = await new Promise<string>((resolve, reject) => {
-        execFile(
-          process.platform === 'win32' ? 'npx.cmd' : 'npx',
-          ['agentic-flow@alpha', 'embeddings', 'generate', safeText, '--format', 'json'],
-          { encoding: 'utf-8', timeout: 10000, shell: false },
-          (error, stdout) => {
-            if (error) reject(error);
-            else resolve(String(stdout));
-          },
-        );
-      });
-      const parsed = JSON.parse(result);
-      const embedding = new Float32Array(parsed.embedding || parsed);
-      this.cache.set(cacheKey, embedding);
-      return embedding;
-    } catch {
-      // Fallback to hash-based embedding
-      return this.hashEmbed(text);
-    }
+    return this.hashEmbed(text);
   }
 
   private hashEmbed(text: string): Float32Array {

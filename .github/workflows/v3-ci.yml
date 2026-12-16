@@ -465,8 +465,13 @@ jobs:
 
       - name: Type check
         working-directory: v3
-        run: pnpm typecheck
-        continue-on-error: true
+        # Every package builds with tsc, so `pnpm build` (pnpm -r build, in
+        # dependency order) type-checks all of them. `pnpm typecheck` could
+        # not: it runs `tsc --noEmit` in only the 7 packages that define it,
+        # and with nothing built, testing and guidance fail TS2307 on the
+        # workspace packages they import (no dist/*.d.ts yet). Unlike the
+        # build job, this does not wait for the test job.
+        run: pnpm build
 
   build:
     name: Build V3 (${{ matrix.os }})

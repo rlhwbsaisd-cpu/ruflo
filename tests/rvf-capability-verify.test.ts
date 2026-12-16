@@ -32,6 +32,7 @@ import type { RvfBackendConfig } from '../v3/@claude-flow/memory/src/rvf-backend
 import { HNSWIndex } from '../v3/@claude-flow/memory/src/hnsw-index.js';
 import { cosineSimilarity } from '../v3/@claude-flow/embeddings/src/embedding-service.js';
 import { RvfEventLog } from '../v3/@claude-flow/shared/src/events/rvf-event-log.js';
+import type { DomainEvent } from '../v3/@claude-flow/shared/src/events/domain-events.js';
 import { RvfEmbeddingCache } from '../v3/@claude-flow/embeddings/src/rvf-embedding-cache.js';
 import { RvfEmbeddingService } from '../v3/@claude-flow/embeddings/src/rvf-embedding-service.js';
 import { RvfLearningStore } from '../v3/@claude-flow/memory/src/rvf-learning-store.js';
@@ -264,6 +265,12 @@ describe('2. HNSWIndex — Vector Search', () => {
 describe('3. RvfEventLog — Event Sourcing', () => {
   let log: RvfEventLog;
 
+  /** A well-formed DomainEvent; append() assigns the real version. */
+  const event = (overrides: Partial<DomainEvent>): DomainEvent => ({
+    id: 'ev', type: 'TaskCreated', aggregateId: 'agg', aggregateType: 'task',
+    version: 0, timestamp: Date.now(), source: 'swarm', payload: {}, ...overrides,
+  });
+
   beforeEach(async () => {
     tmpDir = mkdtempSync(join(tmpdir(), 'rvf-ev-'));
     log = new RvfEventLog({ logPath: tmp('events.rvf') });
@@ -276,10 +283,7 @@ describe('3. RvfEventLog — Event Sourcing', () => {
   });
 
   it('append + getEvents', async () => {
-    await log.append({
-      id: 'ev1', type: 'TaskCreated', aggregateId: 'agg-1',
-      aggregateType: 'Task', timestamp: Date.now(), version: 0, data: {},
-    });
+    await log.append(event({ id: 'ev1', type: 'TaskCreated', aggregateId: 'agg-1' }));
     const events = await log.getEvents('agg-1');
     assert.equal(events.length, 1);
     assert.equal(events[0].type, 'TaskCreated');
@@ -287,41 +291,31 @@ describe('3. RvfEventLog — Event Sourcing', () => {
   });
 
   it('getAllEvents with filters', async () => {
-    await log.append({
-      id: 'ev2', type: 'A', aggregateId: 'x',
-      aggregateType: 'T', timestamp: 1000, version: 0, data: {},
-    });
-    await log.append({
-      id: 'ev3', type: 'B', aggregateId: 'y',
-      aggregateType: 'T', timestamp: 2000, version: 0, data: {},
-    });
+    await log.append(event({ id: 'ev2', type: 'A', aggregateId: 'x', timestamp: 1000 }));
+    await log.append(event({ id: 'ev3', type: 'B', aggregateId: 'y', timestamp: 2000 }));
     const filtered = await log.getAllEvents({ eventTypes: ['A'] });
     assert.equal(filtered.length, 1);
     assert.equal(filtered[0].id, 'ev2');
   });
 
   it('snapshots', async () => {
-    await log.saveSnapshot({ aggregateId: 'snap-1', version: 5, state: { x: 1 }, timestamp: Date.now() });
+    await log.saveSnapshot({
+      aggregateId: 'snap-1', aggregateType: 'task', version: 5, state: { x: 1 }, timestamp: Date.now(),
+    });
     const snap = await log.getSnapshot('snap-1');
     assert.ok(snap);
     assert.equal(snap.version, 5);
   });
 
   it('getStats', async () => {
-    await log.append({
-      id: 'st1', type: 'T', aggregateId: 'a',
-      aggregateType: 'X', timestamp: Date.now(), version: 0, data: {},
-    });
+    await log.append(event({ id: 'st1', type: 'T', aggregateId: 'a', aggregateType: 'agent' }));
     const stats = await log.getStats();
     assert.equal(stats.totalEvents, 1);
     assert.equal(stats.snapshotCount, 0);
   });
 
   it('persistence across restart', async () => {
-    await log.append({
-      id: 'p1', type: 'Persisted', aggregateId: 'ag',
-      aggregateType: 'T', timestamp: Date.now(), version: 0, data: { key: 'value' },
-    });
+    await log.append(event({ id: 'p1', type: 'Persisted', aggregateId: 'ag', payload: { key: 'value' } }));
     await log.close();
 
     const log2 = new RvfEventLog({ logPath: tmp('events.rvf') });
@@ -329,17 +323,17 @@ describe('3. RvfEventLog — Event Sourcing', () => {
     const events = await log2.getEvents('ag');
     assert.equal(events.length, 1);
     assert.equal(events[0].type, 'Persisted');
-    assert.deepEqual(events[0].data, { key: 'value' });
+    assert.deepEqual(events[0].payload, { key: 'value' });
     await log2.close();
   });
 
   it('input validation rejects bad events', async () => {
     await assert.rejects(
-      () => log.append({ id: 'bad', type: '', aggregateId: 'a', aggregateType: 'T', timestamp: 0, version: 0, data: {} }),
+      () => log.append(event({ id: 'bad', type: '', aggregateId: 'a', timestamp: 0 })),
       /valid type string/,
     );
     await assert.rejects(
-      () => log.append({ id: 'bad', type: 'T', aggregateId: '', aggregateType: 'T', timestamp: 0, version: 0, data: {} }),
+      () => log.append(event({ id: 'bad', type: 'T', aggregateId: '', timestamp: 0 })),
       /valid aggregateId string/,
     );
   });
@@ -455,7 +449,7 @@ describe('4. RvfEmbeddingCache — Binary Cache', () => {
 // =============================================================================
 describe('5. RvfEmbeddingService — Hash Embeddings', () => {
   it('deterministic output', async () => {
-    const svc = new RvfEmbeddingService({ dimensions: 64 });
+    const svc = new RvfEmbeddingService({ provider: 'rvf', dimensions: 64 });
     const r1 = await svc.embed('hello world');
     const r2 = await svc.embed('hello world');
     assert.deepEqual(r1.embedding, r2.embedding);
@@ -463,7 +457,7 @@ describe('5. RvfEmbeddingService — Hash Embeddings', () => {
   });
 
   it('L2 normalized output', async () => {
-    const svc = new RvfEmbeddingService({ dimensions: 128 });
+    const svc = new RvfEmbeddingService({ provider: 'rvf', dimensions: 128 });
     const { embedding } = await svc.embed('test normalization');
     let norm = 0;
     for (let i = 0; i < embedding.length; i++) norm += embedding[i] ** 2;
@@ -472,7 +466,7 @@ describe('5. RvfEmbeddingService — Hash Embeddings', () => {
   });
 
   it('embedBatch', async () => {
-    const svc = new RvfEmbeddingService({ dimensions: 32 });
+    const svc = new RvfEmbeddingService({ provider: 'rvf', dimensions: 32 });
     const result = await svc.embedBatch(['a', 'b', 'c']);
     assert.equal(result.embeddings.length, 3);
     assert.ok(result.totalLatencyMs >= 0);
@@ -480,7 +474,7 @@ describe('5. RvfEmbeddingService — Hash Embeddings', () => {
   });
 
   it('in-memory LRU cache', async () => {
-    const svc = new RvfEmbeddingService({ dimensions: 16, cacheSize: 5 });
+    const svc = new RvfEmbeddingService({ provider: 'rvf', dimensions: 16, cacheSize: 5 });
     await svc.embed('cached');
     const r2 = await svc.embed('cached');
     assert.equal(r2.cached, true);
@@ -491,14 +485,14 @@ describe('5. RvfEmbeddingService — Hash Embeddings', () => {
   it('persistent cache integration', async () => {
     tmpDir = mkdtempSync(join(tmpdir(), 'rvf-svc-'));
     const svc = new RvfEmbeddingService({
-      dimensions: 16, cachePath: join(tmpDir, 'svc-cache.rvec'),
+      provider: 'rvf', dimensions: 16, cachePath: join(tmpDir, 'svc-cache.rvec'),
     });
     await svc.embed('persist-me');
     await svc.shutdown();
 
     // Re-create with fresh in-memory cache but same persistent path
     const svc2 = new RvfEmbeddingService({
-      dimensions: 16, cachePath: join(tmpDir, 'svc-cache.rvec'),
+      provider: 'rvf', dimensions: 16, cachePath: join(tmpDir, 'svc-cache.rvec'),
     });
     const r = await svc2.embed('persist-me');
     assert.equal(r.cached, true);
@@ -507,16 +501,16 @@ describe('5. RvfEmbeddingService — Hash Embeddings', () => {
   });
 
   it('input validation', async () => {
-    const svc = new RvfEmbeddingService({ dimensions: 16 });
+    const svc = new RvfEmbeddingService({ provider: 'rvf', dimensions: 16 });
     await assert.rejects(() => svc.embed(123 as any), /string argument/);
     await assert.rejects(() => svc.embedBatch('not array' as any), /array of strings/);
     await svc.shutdown();
   });
 
   it('dimension validation in constructor', () => {
-    assert.throws(() => new RvfEmbeddingService({ dimensions: 0 }), /Invalid dimensions/);
-    assert.throws(() => new RvfEmbeddingService({ dimensions: -5 }), /Invalid dimensions/);
-    assert.throws(() => new RvfEmbeddingService({ dimensions: 3.5 }), /Invalid dimensions/);
+    assert.throws(() => new RvfEmbeddingService({ provider: 'rvf', dimensions: 0 }), /Invalid dimensions/);
+    assert.throws(() => new RvfEmbeddingService({ provider: 'rvf', dimensions: -5 }), /Invalid dimensions/);
+    assert.throws(() => new RvfEmbeddingService({ provider: 'rvf', dimensions: 3.5 }), /Invalid dimensions/);
   });
 });
 

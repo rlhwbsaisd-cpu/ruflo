@@ -144,11 +144,14 @@ export async function loadPublicKey(path: string): Promise<Buffer> {
 /**
  * Recursively sort object keys for canonical JSON serialization.
  * Produces deterministic output regardless of insertion order.
+ *
+ * The copy has a null prototype: on a plain `{}`, `sorted['__proto__'] = v`
+ * would call the Object.prototype setter and drop the key from the digest.
  */
 function canonicalJson(value: unknown): string {
   return JSON.stringify(value, (_key, val) => {
     if (val !== null && typeof val === 'object' && !Array.isArray(val) && !Buffer.isBuffer(val)) {
-      const sorted: Record<string, unknown> = {};
+      const sorted: Record<string, unknown> = Object.create(null);
       for (const k of Object.keys(val as Record<string, unknown>).sort()) {
         sorted[k] = (val as Record<string, unknown>)[k];
       }
@@ -238,24 +241,28 @@ function toPublicKeyObject(key: Buffer | string): KeyObject {
 }
 
 /**
- * Rebuild the RVFA binary with an updated header.
+ * Section offsets in an RVFA header are absolute file positions, so moving the
+ * section data by `delta` bytes must move every numeric offset with it.
+ * Returns a setter that applies a delta to the original offsets.
+ */
+function sectionOffsetShifter(header: Record<string, unknown>): (delta: number) => void {
+  const sections = Array.isArray(header.sections) ? (header.sections as unknown[]) : [];
+  const entries = sections.filter((s): s is Record<string, unknown> =>
+    s !== null && typeof s === 'object' && typeof (s as Record<string, unknown>).offset === 'number');
+  const base = entries.map((s) => s.offset as number);
+  return (delta) => entries.forEach((s, i) => { s.offset = base[i] + delta; });
+}
+
+/**
+ * Rebuild the RVFA binary with a new header JSON.
  *
  * Preserves the original preamble version, recalculates header length,
  * and keeps section data and footer intact.
  */
-function rebuildRvfa(
-  originalBuf: Buffer,
-  newHeader: Record<string, unknown>,
-  sectionData: Buffer,
-  footer: Buffer,
-): Buffer {
-  const headerJson = Buffer.from(JSON.stringify(newHeader), 'utf-8');
-
-  // Preamble: magic + version + new header length
+function rebuildRvfa(originalBuf: Buffer, headerJson: Buffer, sectionData: Buffer, footer: Buffer): Buffer {
   const preamble = Buffer.alloc(PREAMBLE_SIZE);
   originalBuf.copy(preamble, 0, 0, 8); // magic + version unchanged
-  preamble.writeUInt32LE(headerJson.length, 8);
-
+  preamble.writeUInt32LE(headerJson.length, 8); // new header length
   return Buffer.concat([preamble, headerJson, sectionData, footer]);
 }
 
@@ -283,10 +290,10 @@ export class RvfaSigner {
    * Algorithm:
    *  1. Read and parse the RVFA binary
    *  2. Strip any existing signature from the header
-   *  3. Compute SHA256 of [canonical_header + section_data + footer]
-   *  4. Sign the digest with Ed25519
-   *  5. Embed signature metadata into the header
-   *  6. Write the updated binary back to the file
+   *  3. Shift section offsets to where the data lands under the final header
+   *  4. Compute SHA256 of [canonical_header + section_data + footer]
+   *  5. Sign the digest with Ed25519 and embed the metadata into the header
+   *  6. Repeat 3-5 until the header length settles, then write the file
    *
    * @param rvfaPath   Path to the .rvf appliance file.
    * @param signedBy   Optional publisher name.
@@ -294,31 +301,36 @@ export class RvfaSigner {
    */
   async signAppliance(rvfaPath: string, signedBy?: string, hybridKey?: HybridKeyPair): Promise<SignatureMetadata> {
     const buf = await readFile(rvfaPath);
-    const { header, sectionData, footer } = parseRvfaBinary(buf);
+    const { header, headerEnd, sectionData, footer } = parseRvfaBinary(buf);
+    delete header.signature;
+    const shiftOffsets = sectionOffsetShifter(header);
+    const signedAt = new Date().toISOString();
 
-    // Compute digest over header (without signature) + sections + footer
-    const digest = computeSigningDigest(header, sectionData, footer);
+    // The signature changes the header length, which moves the section data and
+    // so the (signed) absolute offsets: sign for a guessed length until it holds.
+    let headerLen = headerEnd - PREAMBLE_SIZE;
+    for (let attempt = 0; attempt < 8; attempt++) {
+      shiftOffsets(PREAMBLE_SIZE + headerLen - headerEnd);
+      const digest = computeSigningDigest(header, sectionData, footer);
+      const metadata: SignatureMetadata = {
+        algorithm: 'ed25519',
+        publicKeyFingerprint: this.fingerprint,
+        signature: sign(null, digest, this.keyObj).toString('hex'),
+        signedAt,
+        signedBy,
+        scope: 'full',
+      };
+      if (hybridKey) metadata.hybrid = await hybridSign(digest, hybridKey);
 
-    // Ed25519 sign
-    const sig = sign(null, digest, this.keyObj);
-
-    const metadata: SignatureMetadata = {
-      algorithm: 'ed25519',
-      publicKeyFingerprint: this.fingerprint,
-      signature: sig.toString('hex'),
-      signedAt: new Date().toISOString(),
-      signedBy,
-      scope: 'full',
-    };
-
-    if (hybridKey) metadata.hybrid = await hybridSign(digest, hybridKey);
-
-    // Embed signature in header and rebuild
-    header.signature = metadata;
-    const rebuilt = rebuildRvfa(buf, header, sectionData, footer);
-    await writeFile(rvfaPath, rebuilt);
-
-    return metadata;
+      header.signature = metadata;
+      const headerJson = Buffer.from(JSON.stringify(header), 'utf-8');
+      if (headerJson.length === headerLen) {
+        await writeFile(rvfaPath, rebuildRvfa(buf, headerJson, sectionData, footer));
+        return metadata;
+      }
+      headerLen = headerJson.length;
+    }
+    throw new Error('RVFA header length did not settle while signing');
   }
 
   /**

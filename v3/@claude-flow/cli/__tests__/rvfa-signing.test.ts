@@ -5,10 +5,11 @@
  * parseRvfaBinary, canonicalJson and computeSigningDigest are private, so they
  * are reached through RvfaVerifier.verifyAppliance / RvfaSigner.signAppliance.
  *
- * Known gaps are pinned rather than fixed (no source change). Each `it.fails`
- * states the intended behaviour; vitest reports it once the gap is fixed.
- * Each one has a plain companion test that reproduces today's behaviour with
- * the same setup, so an `it.fails` cannot pass because its setup broke.
+ * Gaps that remain are pinned rather than fixed. An `it.fails` states the
+ * intended behaviour (vitest reports it once the gap is fixed) and has a plain
+ * companion test that reproduces today's behaviour with the same setup, so it
+ * cannot pass because its setup broke. "current behaviour" tests document
+ * weaker points without claiming what the fix should be.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
@@ -18,6 +19,7 @@ import {
   generateKeyPair, RvfaSigner, RvfaVerifier, type RvfaKeyPair,
 } from '../src/appliance/rvfa-signing.js';
 import { RvfaWriter, RvfaReader, createDefaultHeader } from '../src/appliance/rvfa-format.js';
+import { generateHybridKeyPair, publicPart } from '../src/crypto/hybrid-sig.js';
 
 const TAMPERED = 'Ed25519 signature verification failed: data may be tampered';
 
@@ -263,11 +265,11 @@ describe('verifyAppliance: what the digest covers', () => {
   });
 });
 
-// ── canonicalJson drops "__proto__" keys ─────────────────────
+// ── "__proto__" keys are part of the digest ──────────────────
 //
-// canonicalJson rebuilds each object with `sorted[k] = val`. For k ===
-// "__proto__" that assignment calls the Object.prototype setter instead of
-// creating a property, so JSON.parse's own "__proto__" key never reaches the
+// canonicalJson used to rebuild each object on a plain `{}`, where
+// `sorted["__proto__"] = val` calls the Object.prototype setter instead of
+// creating a property, so JSON.parse's own "__proto__" key never reached the
 // digest — at the top level or in any nested object.
 
 const PROTO_INJECTIONS: Array<[string, (t: string) => string]> = [
@@ -276,22 +278,23 @@ const PROTO_INJECTIONS: Array<[string, (t: string) => string]> = [
   ['sections[0]', (t) => t.replace('"sections":[{', '"sections":[{"__proto__":{"size":0},')],
 ];
 
-describe('verifyAppliance: "__proto__" keys added after signing', () => {
-  it('current behaviour: the edited file still verifies at every injection site', async () => {
+describe('verifyAppliance: "__proto__" keys', () => {
+  it('a "__proto__" key added to the header after signing breaks verification', async () => {
     for (const [site, inject] of PROTO_INJECTIONS) {
       const p = await signedFile();
       const text = await editHeaderText(p, inject);
       expect(text, site).toContain('"__proto__"');
-      expect(await verify(p), site).toMatchObject({ valid: true, errors: [] });
+      expect((await verify(p)).errors, site).toEqual([TAMPERED]);
     }
   });
 
-  it.fails('a "__proto__" key added to the header after signing must break verification', async () => {
-    for (const [site, inject] of PROTO_INJECTIONS) {
-      const p = await signedFile();
-      await editHeaderText(p, inject);
-      expect((await verify(p)).valid, site).toBe(false);
-    }
+  it('a "__proto__" key present at signing is covered: it verifies, and changing it breaks verification', async () => {
+    const p = await writeTmp(realAppliance());
+    await editHeaderText(p, PROTO_INJECTIONS[1][1]);
+    await new RvfaSigner(kp.privateKey).signAppliance(p);
+    expect(await verify(p)).toMatchObject({ valid: true, errors: [] });
+    await editHeaderText(p, (t) => t.replace('/tmp/x.js', '/tmp/y.js'));
+    expect((await verify(p)).errors).toEqual([TAMPERED]);
   });
 
   it('downstream: RvfaReader keeps the key as an own property; no prototype is changed', async () => {
@@ -309,21 +312,65 @@ describe('verifyAppliance: "__proto__" keys added after signing', () => {
 
 // ── signAppliance vs. RvfaReader ─────────────────────────────
 
-describe('signAppliance: the signed file as RvfaReader sees it', () => {
-  it('current behaviour: section offsets are not updated, so RvfaReader.verify() fails after signing', async () => {
+// Section offsets are absolute file positions and part of the signed header, so
+// signAppliance must move them with the data when the signature grows the header.
+
+describe('signAppliance: the signed file stays a valid appliance', () => {
+  const headerEnd = (buf: Buffer) => 12 + buf.readUInt32LE(8);
+  const kernelOffset = async (p: string) =>
+    RvfaReader.fromBuffer(await readFile(p)).getSections().find((s) => s.id === 'kernel')!.offset;
+
+  async function expectSectionsIntact(p: string): Promise<void> {
+    const reader = RvfaReader.fromBuffer(await readFile(p));
+    expect(reader.verify()).toMatchObject({ valid: true, errors: [] });
+    expect(reader.extractSection('kernel').toString()).toBe('kernel-data');
+    expect(reader.extractSection('ruflo').toString()).toBe('ruflo-bundle');
+  }
+
+  it('keeps every section readable and RvfaReader.verify() valid', async () => {
     const original = realAppliance();
-    expect(RvfaReader.fromBuffer(original).verify().valid).toBe(true);
-    const reader = RvfaReader.fromBuffer(await readFile(await signedFile(original)));
-    const result = reader.verify();
-    expect(result.valid).toBe(false);
-    expect(result.errors.some((e) => e.includes('SHA256 mismatch'))).toBe(true);
-    expect(reader.extractSection('kernel').toString()).not.toBe('kernel-data');
+    const p = await signedFile(original);
+    await expectSectionsIntact(p);
+    expect(await verify(p)).toMatchObject({ valid: true, errors: [] });
+    const growth = headerEnd(await readFile(p)) - headerEnd(original);
+    expect(growth).toBeGreaterThan(0);
+    const before = RvfaReader.fromBuffer(original).getSections().map((s) => s.offset);
+    const after = RvfaReader.fromBuffer(await readFile(p)).getSections().map((s) => s.offset);
+    expect(after).toEqual(before.map((o) => o + growth));
   });
 
-  it.fails('signing keeps every section readable and RvfaReader.verify() valid', async () => {
-    const reader = RvfaReader.fromBuffer(await readFile(await signedFile()));
-    expect(reader.extractSection('kernel').toString()).toBe('kernel-data');
-    expect(reader.verify().valid).toBe(true);
+  it('settles when the header growth adds a digit to the offsets', async () => {
+    const p = await signedFile(realAppliance(), 'x');
+    const first = await kernelOffset(p);
+    const digits = String(first).length;
+    // grow the signer name just enough to push the offsets past the next power of ten
+    await new RvfaSigner(kp.privateKey).signAppliance(p, 'y'.repeat(10 ** digits + 10 - first));
+    expect(String(await kernelOffset(p))).toHaveLength(digits + 1);
+    await expectSectionsIntact(p);
+    expect((await verify(p)).valid).toBe(true);
+  });
+
+  it('re-signing with a shorter signer name under another key keeps the file valid', async () => {
+    const p = await signedFile(realAppliance(), 'a-rather-long-publisher-name');
+    await new RvfaSigner(otherKp.privateKey).signAppliance(p, 'x');
+    await expectSectionsIntact(p);
+    expect((await verify(p, otherKp.publicKey)).valid).toBe(true);
+    expect((await verify(p)).valid).toBe(false);
+  });
+
+  it('keeps the file valid with a hybrid ML-DSA envelope in the header', async () => {
+    const hk = await generateHybridKeyPair(65);
+    const p = await writeTmp(realAppliance());
+    await new RvfaSigner(kp.privateKey).signAppliance(p, 'pub', hk);
+    await expectSectionsIntact(p);
+    const r = await new RvfaVerifier(kp.publicKey).verifyAppliance(p, { hybridPublicKey: publicPart(hk), policy: 'both' });
+    expect(r).toMatchObject({ valid: true, errors: [] });
+  });
+
+  it('signs a header with no sections array', async () => {
+    const p = await writeTmp(rawRvfa('{"name":"bare"}'));
+    await new RvfaSigner(kp.privateKey).signAppliance(p);
+    expect(await verify(p)).toMatchObject({ valid: true, errors: [] });
   });
 });
 

@@ -65,11 +65,15 @@ describe('#2935 Darwin memory gate (canRunWorker)', () => {
     mkdirSync(join(tempDir, '.claude-flow', 'logs'), { recursive: true });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
     vi.doUnmock('os');
     vi.doUnmock('node:child_process');
     vi.doUnmock('child_process');
+    // vitest 3 applies queued vi.doMock/vi.doUnmock calls concurrently (resolveMocks uses Promise.all),
+    // each when its path resolves, so an unmock still queued when the next test calls vi.doMock can land
+    // after that mock and drop it. Any import applies the queue, so the unmocks are done here.
+    await import('os');
     rmSync(tempDir, { recursive: true, force: true });
     process.removeAllListeners('SIGTERM');
     process.removeAllListeners('SIGINT');

@@ -25,9 +25,13 @@ describe('WorkerDaemon resource thresholds', () => {
     mkdirSync(join(tempDir, '.claude-flow', 'logs'), { recursive: true });
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     vi.restoreAllMocks();
     vi.doUnmock('os');
+    // vitest 3 applies queued vi.doMock/vi.doUnmock calls concurrently (resolveMocks uses Promise.all),
+    // each when its path resolves, so an unmock still queued when the next test calls vi.doMock can land
+    // after that mock and drop it. Any import applies the queue, so the unmock is done here.
+    await import('os');
     rmSync(tempDir, { recursive: true, force: true });
     // Clean up signal listeners to prevent MaxListenersExceededWarning
     process.removeAllListeners('SIGTERM');
@@ -654,7 +658,8 @@ describe('WorkerDaemon resource thresholds', () => {
       expect(result1.reason).toContain('CPU');
       expect(result1.reason).not.toContain('emory'); // not memory
 
-      vi.doUnmock('os');
+      // No vi.doUnmock('os') between the two mocks: the doMock below replaces this one, and an unmock
+      // queued with it could be applied after it (see afterEach) and leave the real os in place.
 
       // Low CPU + low memory → should block on memory
       const tempDir2 = mkdtempSync(join(tmpdir(), 'worker-daemon-test-'));

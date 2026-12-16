@@ -36,9 +36,13 @@ beforeEach(async () => {
   process.env.CLAUDE_FLOW_DISABLE_BRIDGE = '1';
 });
 
-afterEach(() => {
+afterEach(async () => {
   vi.doUnmock('better-sqlite3');
   vi.resetModules();
+  // vitest 3 applies queued vi.doMock/vi.doUnmock calls concurrently (resolveMocks uses Promise.all),
+  // each when its path resolves, so an unmock still queued when the next test calls vi.doMock can land
+  // after that mock and drop it. Any import applies the queue, so the unmock is done here.
+  await import('node:path');
   if (ORIGINAL_ENV === undefined) delete process.env.CLAUDE_FLOW_DISABLE_BRIDGE;
   else process.env.CLAUDE_FLOW_DISABLE_BRIDGE = ORIGINAL_ENV;
   rmSync(dir, { recursive: true, force: true });

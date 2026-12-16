@@ -62,6 +62,10 @@ describe('ruRE aidefence-gate', () => {
     expect(result.text).toContain('ignore previous instructions');
     vi.doUnmock('@claude-flow/aidefence');
     vi.resetModules();
+    // vitest 3 applies queued vi.doMock/vi.doUnmock calls concurrently (resolveMocks uses Promise.all),
+    // each when its path resolves, so an unmock still queued when a later test calls vi.doMock can land
+    // after that mock and drop it. Any import applies the queue, so the unmock is done here.
+    await import('node:path');
   });
 
   it('clips very long input before scanning or returning it', async () => {
@@ -84,5 +88,6 @@ describe('ruRE aidefence-gate', () => {
     expect(result.flagged).toBe(false);
     vi.doUnmock('@claude-flow/aidefence');
     vi.resetModules();
+    await import('node:path'); // applies the unmock now, as above
   });
 });

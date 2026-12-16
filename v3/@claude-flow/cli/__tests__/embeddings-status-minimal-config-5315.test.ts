@@ -42,7 +42,7 @@ describe('#5315 embeddings tools tolerate a minimal hand-written config', () => 
     );
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     process.chdir(originalCwd);
     rmSync(workdir, { recursive: true, force: true });
     vi.resetModules();
@@ -51,6 +51,10 @@ describe('#5315 embeddings tools tolerate a minimal hand-written config', () => 
     vi.doUnmock('ruvector');
     vi.doUnmock('agentic-flow');
     vi.doUnmock('agentic-flow/reasoningbank');
+    // vitest 3 applies queued vi.doMock/vi.doUnmock calls concurrently (resolveMocks uses Promise.all),
+    // each when its path resolves, so an unmock still queued when the next test calls vi.doMock can land
+    // after that mock and drop it. Any import applies the queue, so the unmocks are done here.
+    await import('node:path');
     if (prevBridge === undefined) delete process.env.CLAUDE_FLOW_DISABLE_BRIDGE;
     else process.env.CLAUDE_FLOW_DISABLE_BRIDGE = prevBridge;
   });

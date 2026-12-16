@@ -106,11 +106,15 @@ describe('#3313 graph database construction', () => {
     warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
   });
 
-  afterEach(() => {
+  afterEach(async () => {
     process.chdir(cwd);
     rmSync(tmp, { recursive: true, force: true });
     warn.mockRestore();
     vi.doUnmock('module');
+    // vitest 3 applies queued vi.doMock/vi.doUnmock calls concurrently (resolveMocks uses Promise.all),
+    // each when its path resolves, so an unmock still queued when the next test calls vi.doMock can land
+    // after that mock and drop it. Any import applies the queue, so the unmock is done here.
+    await import('module');
   });
 
   it('constructs with an options object carrying the storage path', async () => {

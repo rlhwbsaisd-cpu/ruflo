@@ -46,13 +46,17 @@ describe('classifyTransformersImportError', () => {
 });
 
 describe('loader reports the missing binding', () => {
-  afterEach(() => {
+  afterEach(async () => {
     vi.doUnmock('@huggingface/transformers');
     vi.doUnmock('@xenova/transformers');
     vi.doUnmock('agentic-flow/reasoningbank');
     vi.doUnmock('ruvector');
     vi.resetModules();
     vi.restoreAllMocks();
+    // vitest 3 applies queued vi.doMock/vi.doUnmock calls concurrently (resolveMocks uses Promise.all),
+    // each when its path resolves, so an unmock still queued when the next test calls vi.doMock can land
+    // after that mock and drop it. Any import applies the queue, so the unmocks are done here.
+    await import('node:path');
   });
 
   it('records the import failure and warns on stderr when no fallback package loads', async () => {

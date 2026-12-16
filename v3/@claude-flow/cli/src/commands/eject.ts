@@ -34,6 +34,7 @@ import { spawnSync } from 'child_process';
 import { existsSync } from 'fs';
 import { resolve as resolvePath } from 'path';
 import { tmpdir } from 'os';
+import { resolveNpxLaunch } from '../runtime/browser-command.js';
 
 interface EjectOptions {
   name: string | null;
@@ -55,14 +56,20 @@ function parseArgs(args: string[]): EjectOptions {
 }
 
 function runEject(targetDir: string, name: string): { exitCode: number; stderr: string; degraded?: boolean } {
+  // No shell: --name, --target and the working directory reach metaharness as
+  // literal argv. On Windows that means running npm's npx-cli.js with node
+  // instead of the npx.cmd shim, which only cmd.exe can start.
+  const npx = resolveNpxLaunch();
+  if (!npx) {
+    return { exitCode: 127, stderr: 'npx not found next to node or on PATH', degraded: true };
+  }
   const r = spawnSync(
-    'npx',
-    ['-y', 'metaharness@latest', '--from-existing', process.cwd(), '--name', name, '--target', targetDir, '--yes'],
+    npx.command,
+    [...npx.argsPrefix, '-y', 'metaharness@latest', '--from-existing', process.cwd(), '--name', name, '--target', targetDir, '--yes'],
     {
       stdio: 'inherit',
       env: process.env,
       timeout: 10 * 60 * 1000,
-      shell: process.platform === 'win32',
     }
   );
   const stderr = '';  // stdio: inherit — captured by terminal not by us

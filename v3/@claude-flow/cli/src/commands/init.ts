@@ -1037,6 +1037,7 @@ const initClaudeAction = async (ctx: CommandContext): Promise<CommandResult> => 
       // #4770: drop stderr via stdio, not a shell redirect (breaks on cmd.exe).
       // shell on win32 so npx.cmd resolves (#2770); args are fixed literals.
       const runCli = (args: string[]): void => {
+        // eslint-disable-next-line no-dynamic-shell-command -- every caller passes literal args; ourSpec is our own package@version
         execFileSync('npx', [ourSpec('@claude-flow/cli', channel), ...args], {
           stdio: ['ignore', 'pipe', 'ignore'],
           cwd: ctx.cwd,
@@ -1128,6 +1129,7 @@ const initClaudeAction = async (ctx: CommandContext): Promise<CommandResult> => 
         // here are hard-coded flags + an npm package name pre-validated against
         // /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9._-]+$/, so no injection risk. If
         // user-controlled args are ever added, escape them before spawn.
+        // eslint-disable-next-line no-dynamic-shell-command -- fixed flags, our own package@version, and the regex-checked model above
         execFileInit('npx', [
           ourSpec('@claude-flow/cli', channel), 'embeddings', 'init',
           '--model', embeddingModel,
@@ -1550,6 +1552,7 @@ const wizardCommand: Command = {
           // here are hard-coded flags + an npm package name pre-validated against
           // /^[a-zA-Z0-9_-]+\/[a-zA-Z0-9._-]+$/, so no injection risk. If
           // user-controlled args are ever added, escape them before spawn.
+          // eslint-disable-next-line no-dynamic-shell-command -- fixed flags, our own package@version, and the regex-checked model above
           execFileSync('npx', [
             ourSpec('@claude-flow/cli', options.channel), 'embeddings', 'init',
             '--model', embeddingModel,

@@ -21,6 +21,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { rufloMcpLaunch, type GrokMcpLaunch } from './grok-generator.js';
 import { SKILLS_MAP } from './executor.js';
+import { cmdShellInvocation } from '../runtime/cmd-arg.js';
 
 /** Skills copied to .agents/skills/ (agy reads the same SKILL.md format). */
 export const ANTIGRAVITY_SKILLS: readonly string[] = [...SKILLS_MAP.core, ...SKILLS_MAP.ecosystem];
@@ -204,14 +205,27 @@ export function executeAntigravityInit(options: AntigravityInitOptions): Antigra
       result.mcp.action = 'would-register';
     } else {
       const bin = options.agyBin ?? 'agy';
-      const r = spawnSync(bin, antigravityMcpAddArgs(launch), {
-        encoding: 'utf-8', timeout: 30_000, shell: process.platform === 'win32',
-      });
-      if (r.status === 0) {
-        result.mcp.action = 'registered';
-      } else {
+      // agy may be an npm .cmd shim on Windows, which only cmd.exe can start,
+      // so the shell stays there and every element is quoted for it: the
+      // launch argv holds this package's own path, which may contain spaces.
+      const win = process.platform === 'win32';
+      try {
+        const call = win
+          ? cmdShellInvocation(bin, antigravityMcpAddArgs(launch))
+          : { command: bin, args: antigravityMcpAddArgs(launch) };
+        // eslint-disable-next-line no-dynamic-shell-command -- on win32, cmdShellInvocation quotes the command and escapes every argument
+        const r = spawnSync(call.command, call.args, {
+          encoding: 'utf-8', timeout: 30_000, shell: win,
+        });
+        if (r.status === 0) {
+          result.mcp.action = 'registered';
+        } else {
+          result.mcp.action = 'failed';
+          result.mcp.error = (r.error?.message || r.stderr || r.stdout || `exit ${r.status}`).trim();
+        }
+      } catch (err) {
         result.mcp.action = 'failed';
-        result.mcp.error = (r.error?.message || r.stderr || r.stdout || `exit ${r.status}`).trim();
+        result.mcp.error = err instanceof Error ? err.message : String(err);
       }
     }
   }

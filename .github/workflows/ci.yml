@@ -114,6 +114,13 @@ jobs:
         # shrink; replacing an old failure with a new one still fails.
         run: node scripts/ci-test-ratchet.mjs
 
+      - name: Type-check the TypeScript suites in tests/
+        # vitest strips types without checking them and the root tsconfig
+        # excludes **/*.test.ts, so a suite that drifts from the contracts it
+        # exercises still passes. Needs the @claude-flow/security build above:
+        # the memory sources these suites import resolve it to dist/*.d.ts.
+        run: node_modules/.bin/tsc -p tests/tsconfig.typecheck.json
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4

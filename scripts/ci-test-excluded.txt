@@ -139,3 +139,12 @@ phone-host/test/send-submit.test.mjs
 plugins/ruflo-console/tests/connected-mcp.test.ts
 plugins/ruflo-console/tests/shared-lifecycle.test.ts
 plugins/ruflo-console/tests/shared-records.test.ts
+# node:test suites in v3, gated by the package-suites job in .github/workflows/v3-ci.yml: embeddings' under `node --test` after the
+# package is built, appliance's under `tsx --test` (they load @claude-flow/cli source).
+v3/@claude-flow/embeddings/__tests__/minimal.test.mjs
+v3/@claude-flow/embeddings/__tests__/simple.test.mjs
+v3/__tests__/appliance/gguf-engine.test.ts
+v3/__tests__/appliance/rvfa-builder.test.ts
+v3/__tests__/appliance/rvfa-distribution.test.ts
+v3/__tests__/appliance/rvfa-format.test.ts
+v3/__tests__/appliance/rvfa-signing.test.ts

@@ -480,6 +480,74 @@ jobs:
         working-directory: v3/@claude-flow/guidance
         run: ./node_modules/.bin/vitest run
 
+  package-suites:
+    # Suites that no other job gates. The test job above collects only .ts
+    # files under __tests__/ folders and excludes __tests__/appliance/; memory
+    # keeps its suites in src/, and embeddings' two suites here are .mjs. The
+    # repo-wide ratchet in ci.yml runs every test file, but without the
+    # package's config: the memory files below fail there and sit in its
+    # failure baseline, and it cannot run node:test files at all
+    # (scripts/ci-test-excluded.txt names them). Each step runs one package's
+    # files the way that package runs them.
+    name: Test memory, embeddings and appliance
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: v3/pnpm-lock.yaml
+
+      - name: Install dependencies
+        id: install
+        working-directory: v3
+        run: pnpm install --frozen-lockfile
+
+      - name: Build memory's dependencies and embeddings
+        # memory's source imports the built @claude-flow/security; the
+        # embeddings suites import embeddings' own dist/.
+        id: build
+        working-directory: v3
+        run: pnpm --filter "@claude-flow/memory^..." --filter "@claude-flow/embeddings..." run build
+
+      - name: Run the memory files the ratchet tolerates
+        # The file list comes from scripts/ci-test-baseline.txt, so a file that
+        # is fixed for the ratchet, and leaves the baseline, leaves this step
+        # too. memory's config gives them its 15 s test timeout and setup file;
+        # under vitest's 5 s default some of them time out.
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: v3/@claude-flow/memory
+        run: |
+          files=$(tr -d '\r' < ../../../scripts/ci-test-baseline.txt | sed -n 's#^v3/@claude-flow/memory/##p')
+          if [ -z "$files" ]; then
+            echo "No memory file is in the baseline: the ratchet gates them all."
+            exit 0
+          fi
+          ./node_modules/.bin/vitest run $files
+
+      - name: Run the embeddings node:test suites
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        working-directory: v3/@claude-flow/embeddings
+        run: node --test __tests__/*.test.mjs
+
+      - name: Run the appliance node:test suites
+        # They load @claude-flow/cli source through tsx, a devDependency of
+        # @claude-flow/cli. The test job above excludes this folder.
+        if: ${{ !cancelled() && steps.install.outcome == 'success' }}
+        working-directory: v3
+        run: ./@claude-flow/cli/node_modules/.bin/tsx --test __tests__/appliance/*.test.ts
+
   typecheck:
     name: Type Check V3
     runs-on: ubuntu-latest

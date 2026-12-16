@@ -85,8 +85,6 @@ v3/@claude-flow/cli/__tests__/security-scan-persistence.test.ts
 v3/@claude-flow/cli/__tests__/security-scan-secret-regex-2931.test.ts
 v3/@claude-flow/cli/__tests__/validate-input-path-2352.test.ts
 v3/@claude-flow/cli/__tests__/version-anv.test.ts
-v3/@claude-flow/embeddings/__tests__/minimal.test.mjs
-v3/@claude-flow/embeddings/__tests__/simple.test.mjs
 v3/@claude-flow/guidance/tests/hooks.test.ts
 v3/@claude-flow/guidance/tests/integration.test.ts
 v3/@claude-flow/hooks/__tests__/channel-guard-worker.test.ts
@@ -107,11 +105,6 @@ v3/@claude-flow/plugin-iot-cognitum/__tests__/integration/sdk-client.test.ts
 v3/@claude-flow/plugins/examples/ruvector-plugins/ruvector-plugins.test.ts
 v3/@claude-flow/swarm/__tests__/consensus.test.ts
 v3/@claude-flow/swarm/__tests__/topology.test.ts
-v3/__tests__/appliance/gguf-engine.test.ts
-v3/__tests__/appliance/rvfa-builder.test.ts
-v3/__tests__/appliance/rvfa-distribution.test.ts
-v3/__tests__/appliance/rvfa-format.test.ts
-v3/__tests__/appliance/rvfa-signing.test.ts
 v3/__tests__/integration/swarm-integration.test.ts
 v3/plugins/code-intelligence/tests/mcp-tools.test.ts
 v3/plugins/code-intelligence/tests/types.test.ts

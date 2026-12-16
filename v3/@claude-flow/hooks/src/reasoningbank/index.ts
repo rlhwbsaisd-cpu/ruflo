@@ -249,13 +249,15 @@ export class ReasoningBank extends EventEmitter {
         await this.agentDB.initialize();
         this.useRealBackend = true;
 
-        // Try to use real embedding service
+        // Try to use real embedding service; switch only once it has embedded.
         if (EmbeddingServiceImpl && !this.config.useMockEmbeddings) {
+          const realEmbeddings = new RealEmbeddingService(this.config.dimensions);
           try {
-            this.embeddingService = new RealEmbeddingService(this.config.dimensions);
-            await (this.embeddingService as RealEmbeddingService).initialize();
+            await realEmbeddings.initialize();
+            this.embeddingService = realEmbeddings;
           } catch (e) {
-            console.warn('[ReasoningBank] Real embeddings unavailable, using hash-based fallback');
+            const reason = e instanceof Error ? e.message : String(e);
+            console.warn(`[ReasoningBank] Real embeddings unavailable (${reason}), using hash-based fallback`);
           }
         }
 
@@ -941,15 +943,28 @@ class RealEmbeddingService implements IEmbeddingService {
     this.dimensions = dimensions;
   }
 
+  /**
+   * Creates the service and embeds a probe, so that a provider which loads on its first embed
+   * (transformers loads its pipeline then) fails here, while ReasoningBank can still keep the
+   * hash fallback, and not on every storePattern and searchPatterns. A service whose vectors do
+   * not have the bank's dimensions fails here too: the HNSW index rejects them.
+   */
   async initialize(): Promise<void> {
-    if (EmbeddingServiceImpl) {
-      this.service = await EmbeddingServiceImpl({
-        provider: 'transformers',
-        model: 'Xenova/all-MiniLM-L6-v2',
-        dimensions: this.dimensions,
-        cacheSize: 1000,
-      });
+    if (!EmbeddingServiceImpl) {
+      throw new Error('@claude-flow/embeddings is not loaded');
     }
+    const service = await EmbeddingServiceImpl({
+      provider: 'transformers',
+      model: 'Xenova/all-MiniLM-L6-v2',
+      dimensions: this.dimensions,
+      cacheSize: 1000,
+    });
+    const probe = await service.embed('ReasoningBank embedding probe');
+    const length = probe?.embedding?.length;
+    if (length !== this.dimensions) {
+      throw new Error(`it returned ${length}-dimensional vectors, the bank uses ${this.dimensions}`);
+    }
+    this.service = service;
   }
 
   async embed(text: string): Promise<Float32Array> {

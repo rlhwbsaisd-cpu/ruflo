@@ -86,10 +86,13 @@ beforeEach(() => {
   vi.resetModules();
 });
 
+// No vi.doUnmock('@claude-flow/security') here: every test installs its own executor with
+// mockExecutor(), which replaces the last one. vitest 3 resolves the queued unmock and the next
+// test's doMock concurrently (resolveMocks uses Promise.all) and applies each when its path
+// resolves; under load the unmock could land last, and the test ran the real tar or PowerShell.
 afterEach(() => {
   fs.rmSync(workDir, { recursive: true, force: true });
   vi.restoreAllMocks();
-  vi.doUnmock('@claude-flow/security');
 });
 
 describe('extractArchive — tar.gz', () => {

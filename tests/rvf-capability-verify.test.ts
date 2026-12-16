@@ -3,7 +3,7 @@
  *
  * Tests EVERY capability across all RVF modules to confirm 100% functionality:
  * 1. RvfBackend — IMemoryBackend contract (17 methods)
- * 2. HnswLite — Vector search (add, remove, search, metrics)
+ * 2. HNSWIndex — Vector search (add, remove, search, metrics); HnswLite's successor
  * 3. RvfEventLog — Append-only event sourcing
  * 4. RvfEmbeddingCache — Binary file cache with LRU/TTL
  * 5. RvfEmbeddingService — Hash-based embedding generation
@@ -15,7 +15,7 @@
  * 11. Forward/Backward compat — Binary format v1/v2
  * 12. DatabaseProvider — Auto-selection of RVF backend
  */
-import { describe, it, beforeEach, afterEach } from 'node:test';
+import { describe, it, beforeEach, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import {
   mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync,
@@ -27,7 +27,10 @@ import { tmpdir } from 'node:os';
 // --- Module Imports ---
 import { RvfBackend } from '../v3/@claude-flow/memory/src/rvf-backend.js';
 import type { RvfBackendConfig } from '../v3/@claude-flow/memory/src/rvf-backend.js';
-import { HnswLite, cosineSimilarity } from '../v3/@claude-flow/memory/src/hnsw-lite.js';
+// ADR-125 Phase 3 (81a2b23eb) deleted HnswLite: HNSWIndex is the vector index and
+// cosineSimilarity moved to @claude-flow/embeddings.
+import { HNSWIndex } from '../v3/@claude-flow/memory/src/hnsw-index.js';
+import { cosineSimilarity } from '../v3/@claude-flow/embeddings/src/embedding-service.js';
 import { RvfEventLog } from '../v3/@claude-flow/shared/src/events/rvf-event-log.js';
 import { RvfEmbeddingCache } from '../v3/@claude-flow/embeddings/src/rvf-embedding-cache.js';
 import { RvfEmbeddingService } from '../v3/@claude-flow/embeddings/src/rvf-embedding-service.js';
@@ -192,48 +195,58 @@ describe('1. RvfBackend — IMemoryBackend Contract', () => {
 });
 
 // =============================================================================
-// 2. HnswLite — Vector Search
+// 2. HNSWIndex — Vector Search (HnswLite's successor)
 // =============================================================================
-describe('2. HnswLite — Vector Search', () => {
-  it('add + search (cosine)', () => {
-    const hnsw = new HnswLite(4, 8, 50, 'cosine');
+describe('2. HNSWIndex — Vector Search', () => {
+  const index = (metric: 'cosine' | 'dot' | 'euclidean') =>
+    new HNSWIndex({ dimensions: 4, M: 8, efConstruction: 50, metric });
+
+  it('add + search (cosine)', async () => {
+    const hnsw = index('cosine');
     const v1 = new Float32Array([1, 0, 0, 0]);
-    const v2 = new Float32Array([0, 1, 0, 0]);
-    const v3 = new Float32Array([0.9, 0.1, 0, 0]);
-    hnsw.add('a', v1);
-    hnsw.add('b', v2);
-    hnsw.add('c', v3);
+    await hnsw.addPoint('a', v1);
+    await hnsw.addPoint('b', new Float32Array([0, 1, 0, 0]));
+    await hnsw.addPoint('c', new Float32Array([0.9, 0.1, 0, 0]));
     assert.equal(hnsw.size, 3);
 
-    const results = hnsw.search(v1, 2);
+    const results = await hnsw.search(v1, 2);
     assert.equal(results[0].id, 'a'); // exact match
+    assert.equal(results[1].id, 'c'); // nearest neighbour
   });
 
-  it('remove', () => {
-    const hnsw = new HnswLite(4, 8, 50, 'cosine');
-    hnsw.add('x', new Float32Array([1, 0, 0, 0]));
-    hnsw.remove('x');
+  it('remove', async () => {
+    const hnsw = index('cosine');
+    await hnsw.addPoint('x', new Float32Array([1, 0, 0, 0]));
+    assert.equal(await hnsw.removePoint('x'), true);
     assert.equal(hnsw.size, 0);
+    assert.equal(hnsw.has('x'), false);
   });
 
-  it('threshold filtering', () => {
-    const hnsw = new HnswLite(4, 8, 50, 'cosine');
-    hnsw.add('a', new Float32Array([1, 0, 0, 0]));
-    hnsw.add('b', new Float32Array([0, 1, 0, 0])); // orthogonal
-    const results = hnsw.search(new Float32Array([1, 0, 0, 0]), 10, 0.5);
-    assert.equal(results.length, 1); // only 'a' passes threshold
+  it('threshold filtering (RvfBackend.search)', async () => {
+    const dir = mkdtempSync(join(tmpdir(), 'rvf-cap-hnsw-'));
+    const backend = new RvfBackend({ databasePath: join(dir, 'v.rvf'), dimensions: 4, autoPersistInterval: 0 });
+    await backend.initialize();
+    try {
+      await backend.store({ ...makeEntry('a'), embedding: new Float32Array([1, 0, 0, 0]) });
+      await backend.store({ ...makeEntry('b'), embedding: new Float32Array([0, 1, 0, 0]) }); // orthogonal
+      const results = await backend.search(new Float32Array([1, 0, 0, 0]), { k: 10, threshold: 0.5 });
+      assert.deepEqual(results.map((r) => r.entry.id), ['a']); // only 'a' passes threshold
+    } finally {
+      await backend.shutdown();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
-  it('dot + euclidean metrics', () => {
-    const dot = new HnswLite(4, 8, 50, 'dot');
-    dot.add('a', new Float32Array([1, 0, 0, 0]));
-    const r1 = dot.search(new Float32Array([1, 0, 0, 0]), 1);
-    assert.ok(r1[0].score > 0);
-
-    const euc = new HnswLite(4, 8, 50, 'euclidean');
-    euc.add('a', new Float32Array([1, 0, 0, 0]));
-    const r2 = euc.search(new Float32Array([1, 0, 0, 0]), 1);
-    assert.ok(r2[0].score > 0);
+  it('dot + euclidean metrics', async () => {
+    for (const metric of ['dot', 'euclidean'] as const) {
+      const hnsw = index(metric);
+      await hnsw.addPoint('a', new Float32Array([1, 0, 0, 0]));
+      await hnsw.addPoint('b', new Float32Array([0, 0, 1, 0]));
+      const results = await hnsw.search(new Float32Array([1, 0, 0, 0]), 2);
+      assert.equal(results[0].id, 'a', metric);
+      assert.ok(Number.isFinite(results[0].distance), metric);
+      assert.ok(results[0].distance <= results[1].distance, metric);
+    }
   });
 
   it('cosineSimilarity function', () => {

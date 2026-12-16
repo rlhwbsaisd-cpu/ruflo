@@ -52,12 +52,10 @@ scripts/__tests__/stage-internal-runtime-bundles.test.mjs
 tests/context-persistence-hook.test.mjs
 tests/hook-handler-runwithtimeout.test.cjs
 tests/rvf-backend.test.ts
-tests/rvf-capability-verify.test.ts
 tests/rvf-embeddings.test.ts
 tests/rvf-event-log.test.ts
 tests/rvf-integration.test.ts
 tests/rvf-learning-store.test.ts
-tests/rvf-migration.test.ts
 v3/@claude-flow/cli/__tests__/adr-323-memory-provenance.test.ts
 v3/@claude-flow/cli/__tests__/agenticow-tools.test.ts
 v3/@claude-flow/cli/__tests__/agntcy/agntcy-commands.test.ts

@@ -38,10 +38,19 @@ let dir: string;
 beforeAll(() => {
   if (!fs.existsSync(DIST)) throw new Error(`Built CLI required for end-to-end coverage: ${DIST}`);
 });
-afterEach(() => {
-  if (child && child.exitCode === null && child.signalCode === null) child.kill('SIGKILL');
+/** Kill the server and wait for it: Windows refuses to delete its cwd until it has exited. */
+async function stopChild() {
+  const c = child;
   child = undefined;
-  if (dir) fs.rmSync(dir, { recursive: true, force: true });
+  if (!c || c.exitCode !== null || c.signalCode !== null) return;
+  const exited = new Promise((resolve) => c.once('exit', resolve));
+  c.kill('SIGKILL');
+  await exited;
+}
+
+afterEach(async () => {
+  await stopChild();
+  if (dir) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
 });
 
 function env(extra: Record<string, string> = {}) {
@@ -153,8 +162,8 @@ describe('hive-mind gate end to end (ADR-476)', () => {
       });
       if (started === null) { port = candidate; break; }
       lastFailure = started;
-      if (child.exitCode === null) child.kill('SIGKILL');
-      fs.rmSync(dir, { recursive: true, force: true });
+      await stopChild();
+      fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 });
       await new Promise((r) => setTimeout(r, 2000));
     }
     if (!port) throw new Error(`HTTP server never started after 4 attempts. Last failure: ${lastFailure}`);

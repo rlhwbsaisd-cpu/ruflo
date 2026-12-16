@@ -39,7 +39,9 @@ function node(cwd: string, args: string[], env: Record<string, string> = {}) {
     input: '',
     encoding: 'utf-8',
     timeout: 20_000,
-    env: { ...process.env, ...env },
+    // These are classic hooks. Inside a Claude Code session with the ruflo mod,
+    // RUFLO_MODS_OWNS hands `route` to the mod and the handler prints nothing.
+    env: { ...process.env, RUFLO_MODS_OWNS: '', ...env },
   });
 }
 

@@ -48,6 +48,9 @@ importers:
       vitest:
         specifier: '>=4.1.0'
         version: 4.1.8(@opentelemetry/api@1.9.1)(@types/node@20.19.27)(@vitest/coverage-v8@4.1.9)(vite@7.3.0)
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
 
   '@claude-flow/aidefence':
     dependencies:

@@ -13,49 +13,33 @@ import path from 'path';
 // the collection and pool fixes below, CI never reached them (it stopped after
 // 7-9 files), so these are not new regressions; they were invisible. Each is
 // excluded by name so the rest of the suite gates again. Remove an entry when it
-// passes. Grouped by the failure seen on a full local run with CI=true (Node 24,
-// linux); files that skip themselves under CI=true are not listed.
+// passes.
+//
+// Triaged per file 2026-12-17: 16 of the 20 entries pass under this config in
+// a full run and were removed (12 needed a fix; the rest had been fixed since),
+// and mods-guidance-e2e moved to the permanent excludes below. The three left
+// fail only on a CI runner, under conditions not reproduced locally: each
+// passes under this config run alone (Windows, Node 24).
 const KNOWN_FAILING = [
-  // A path or package the test expects no longer resolves.
-  '@claude-flow/cli/__tests__/mcp-tool-filter-2726.test.ts', // reads v3/bin/cli.js
-  '@claude-flow/cli/__tests__/pq-validation.test.ts', // imports memory/src/hnsw-index.js
-  'mcp/__tests__/session-tools.test.ts', // 'zod' does not resolve from v3/mcp
-  'mcp/__tests__/system-tools.test.ts', // 'zod' does not resolve from v3/mcp
-  'mcp/__tests__/task-tools.test.ts', // 'zod' does not resolve from v3/mcp
-  // Time out (30 s per test) loading a model; 2 of 47 and 10 of 31 tests fail.
+  // Tests time out (30 s) on a cold CI runner: 2 of 47 and 10 of 31 failed.
+  // Every bank in them uses mock embeddings, and both files finish in about
+  // 1 s locally; what is slow on the runner has not been identified.
   '@claude-flow/hooks/src/__tests__/guidance-provider.test.ts',
   '@claude-flow/hooks/src/__tests__/reasoningbank.test.ts',
-  // Assertion failures, not yet triaged (failed / total tests in the file).
-  '@claude-flow/cli/__tests__/adr-390-router-embedder.test.ts', // 1/11
-  '@claude-flow/cli/__tests__/hive-mind-gate-transport-e2e.test.ts', // 3/4
-  '@claude-flow/cli/__tests__/init-dual-native-2636-2637.test.ts', // 1/3
-  '@claude-flow/cli/__tests__/memory-bridge-failure-diagnostics.test.ts', // 4/13
-  '@claude-flow/cli/__tests__/memory-concurrent-write-loss-2878.test.ts', // 1/6
-  '@claude-flow/cli/__tests__/memory-search-scores-3327.test.ts', // 3/8
-  '@claude-flow/cli/__tests__/mods/mods-guidance-e2e.test.ts', // 14/47
-  '@claude-flow/cli/__tests__/router-cjs-esm-3555.test.ts', // 1/9
-  '@claude-flow/mcp/__tests__/http-transport-auth.test.ts', // 5/26
-  '__tests__/integration/swarm-integration.test.ts', // 1/15
   // Spawns the real CLI from the worker; `spawnSync node ENOMEM` on every attempt in the
   // full parallel suite on a CI runner (runs 38290339354, 38291176206), passes alone.
-  '@claude-flow/cli/__tests__/hive-mind-real-cli-auth.test.ts', // 2/2 (run alone to check)
-  // Flaky under a parallel run: wall-clock or heap thresholds measured while
-  // ~16 other files run. Each passes alone; the whole file is excluded for one
-  // assertion, so the fix is in the test (relax or skip the timing under CI).
-  '@claude-flow/plugins/__tests__/ruvector-streaming.test.ts', // <20 MB heap growth, no forced GC; 1/26
-  '@claude-flow/neural/__tests__/algorithms.test.ts', // Decision Transformer train < 100 ms; 1/44
+  // ci.yml's ratchet (two workers) runs it as well.
+  '@claude-flow/cli/__tests__/hive-mind-real-cli-auth.test.ts',
 ];
 
 // The quarantine above is a debt, not a permanent exclusion. After this date the
 // config refuses to load, so the list has to be triaged (fix a file and delete
 // its entry, or renew the date with a reason) instead of quietly hiding failures.
 //
-// Renewed 2026-12-02: the 2026-12-01 expiry stopped the suite at config load, so
-// no test could collect and every PR was blocked before its own code ran. The
-// entries have not been retriaged per file yet; this renewal keeps the exclusion
-// list explicit and the gate runnable. Do not add entries. Remove each one as it
-// is fixed, and re-evaluate this date before 2027-01-15.
-const KNOWN_FAILING_EXPIRES = '2027-01-15';
+// Renewed 2026-12-17, after the per-file triage above: the three remaining
+// entries need a CI run to reproduce. Do not add entries. Remove each one as it
+// is fixed, and re-evaluate this date before 2027-02-15.
+const KNOWN_FAILING_EXPIRES = '2027-02-15';
 if (new Date().toISOString().slice(0, 10) > KNOWN_FAILING_EXPIRES) {
   throw new Error(
     `v3/vitest.config.ts: the KNOWN_FAILING quarantine expired on ${KNOWN_FAILING_EXPIRES}. Triage the listed files (fix and remove, or renew the date with a reason).`,
@@ -96,6 +80,9 @@ export default defineConfig({
       '__tests__/appliance/**',
       // The real-binary tier (ADR-504) needs the `claude` binary; its own CI job runs it.
       '@claude-flow/cli/__tests__/real-binary/**',
+      // ADR-447 needs the CLI config's compiler and source aliases;
+      // .github/workflows/mod-guidance.yml runs it with that config.
+      '@claude-flow/cli/__tests__/mods/mods-guidance-e2e.test.ts',
       ...KNOWN_FAILING,
     ],
 

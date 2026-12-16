@@ -16,37 +16,59 @@
  *      which is null in exactly the case needing a reset;
  *   3. a degradation notice is never filtered out as init noise.
  */
-import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 
-// `@claude-flow/memory` is externalized in vitest.config.ts (it is a try/catch
-// dynamic import that degrades to the sql.js path), so the import inside
-// getRegistry() always throws here. That is the init failure under test — the
-// assertions deliberately check the recorded/cleared behaviour rather than the
-// flavour of the underlying error, which is not the property that matters.
+// The init failure under test is injected through the bridge's registry
+// factory seam. Relying on `import('@claude-flow/memory')` to throw made the
+// suite depend on the runner: the CLI config externalizes the package, but the
+// v3 suite resolves it, and once the workspace is built the import succeeds and
+// the bridge opens a real database. The Windows safety gate (#3024) would also
+// short-circuit init before it is tried, so the opt-in is set for these tests;
+// no native code loads, because the factory throws first.
+const SIMULATED_FAILURE = 'simulated registry init failure';
+const BRIDGE_ENV = ['CLAUDE_FLOW_ENABLE_NATIVE_BRIDGE_ON_WINDOWS', 'CLAUDE_FLOW_DISABLE_BRIDGE'] as const;
+
+async function loadFailingBridge() {
+  const bridge = await import('../src/memory/memory-bridge.js');
+  bridge.__setMemoryBridgeRegistryFactoryForTests(() => {
+    throw new Error(SIMULATED_FAILURE);
+  });
+  return bridge;
+}
 
 describe('bridge failure diagnostics', () => {
+  const savedEnv: Partial<Record<(typeof BRIDGE_ENV)[number], string>> = {};
+
   beforeEach(() => {
     vi.resetModules();
+    for (const key of BRIDGE_ENV) savedEnv[key] = process.env[key];
+    process.env.CLAUDE_FLOW_ENABLE_NATIVE_BRIDGE_ON_WINDOWS = '1';
+    delete process.env.CLAUDE_FLOW_DISABLE_BRIDGE;
+  });
+
+  afterEach(() => {
+    for (const key of BRIDGE_ENV) {
+      if (savedEnv[key] === undefined) delete process.env[key];
+      else process.env[key] = savedEnv[key];
+    }
   });
 
   it('should report null before the bridge has been tried', async () => {
-    const { getBridgeFailureReason } = await import('../src/memory/memory-bridge.js');
+    const { getBridgeFailureReason } = await loadFailingBridge();
 
     expect(getBridgeFailureReason()).toBeNull();
   });
 
   it('should record why init failed instead of swallowing the error', async () => {
-    const bridge = await import('../src/memory/memory-bridge.js');
+    const bridge = await loadFailingBridge();
 
     await bridge.bridgeStoreEntry({ key: 'k', value: 'v' });
 
-    const reason = bridge.getBridgeFailureReason();
-    expect(reason).toBeTruthy();
-    expect(typeof reason).toBe('string');
+    expect(bridge.getBridgeFailureReason()).toBe(SIMULATED_FAILURE);
   });
 
   it('should return null from bridgeStoreEntry so the caller falls back', async () => {
-    const bridge = await import('../src/memory/memory-bridge.js');
+    const bridge = await loadFailingBridge();
 
     const result = await bridge.bridgeStoreEntry({ key: 'k', value: 'v' });
 
@@ -54,7 +76,7 @@ describe('bridge failure diagnostics', () => {
   });
 
   it('should clear the latched failure on shutdown even with no registry instance', async () => {
-    const bridge = await import('../src/memory/memory-bridge.js');
+    const bridge = await loadFailingBridge();
     await bridge.bridgeStoreEntry({ key: 'k', value: 'v' });
     expect(bridge.getBridgeFailureReason()).toBeTruthy();
 
@@ -64,7 +86,7 @@ describe('bridge failure diagnostics', () => {
   });
 
   it('should re-attempt init after shutdown rather than staying latched', async () => {
-    const bridge = await import('../src/memory/memory-bridge.js');
+    const bridge = await loadFailingBridge();
     await bridge.bridgeStoreEntry({ key: 'k', value: 'v' });
     await bridge.shutdownBridge();
     expect(bridge.getBridgeFailureReason()).toBeNull();
@@ -74,7 +96,7 @@ describe('bridge failure diagnostics', () => {
     // retry actually happened.
     await bridge.bridgeStoreEntry({ key: 'k2', value: 'v2' });
 
-    expect(bridge.getBridgeFailureReason()).toBeTruthy();
+    expect(bridge.getBridgeFailureReason()).toBe(SIMULATED_FAILURE);
   });
 });
 

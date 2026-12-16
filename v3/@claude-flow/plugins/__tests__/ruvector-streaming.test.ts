@@ -951,8 +951,11 @@ describe('RuVector Streaming', () => {
       const largeCount = 10000;
       const batchSize = 100;
 
-      // Track memory at intervals
+      // Track memory at intervals. Each snapshot follows a forced collection:
+      // raw heapUsed also counts garbage not yet collected, which under a
+      // parallel run (other workers, GC timing) crossed the limit on its own.
       const memSnapshots: number[] = [];
+      const collect = getGc();
 
       const generator = createVectorGeneratorStream(largeCount, 384);
 
@@ -967,6 +970,7 @@ describe('RuVector Streaming', () => {
 
             // Take memory snapshot every 1000 items
             if (processed % 1000 === 0) {
+              collect?.();
               memSnapshots.push(process.memoryUsage().heapUsed);
             }
 
@@ -990,8 +994,13 @@ describe('RuVector Streaming', () => {
         const lastSnapshot = memSnapshots[memSnapshots.length - 1];
         const growth = lastSnapshot - firstSnapshot;
 
-        // Allow up to 20MB growth
-        expect(growth).toBeLessThan(20 * 1024 * 1024);
+        if (collect) {
+          // Retained growth: ~0 for a pass-through stream.
+          expect(growth).toBeLessThan(RETAINED_LIMIT_BYTES);
+        } else {
+          // No forced collection on this runtime: a gross-leak backstop only.
+          expect(Math.abs(growth)).toBeLessThan(UNCOLLECTED_LIMIT_BYTES);
+        }
       }
     });
 

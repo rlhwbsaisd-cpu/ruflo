@@ -28,8 +28,12 @@ interface SearchResponse {
 let memoryModuleFactory: () => object | Promise<object>;
 async function search(input: Record<string, unknown>): Promise<SearchResponse> {
   // Register once per search: two queued doMock calls for this resolved ID
-  // can finish out of order while Vite resolves their module IDs.
+  // can finish out of order while Vite resolves their module IDs. The ID
+  // depends on the runner: the CLI config's externalize plugin rewrites the
+  // import to /@id/@claude-flow/memory, while the v3 suite resolves the
+  // workspace package. Both get this search's factory.
   vi.doMock('/@id/@claude-flow/memory', memoryModuleFactory);
+  vi.doMock('@claude-flow/memory', memoryModuleFactory);
   const { memoryTools } = await import('../src/mcp-tools/memory-tools.js');
   return memoryTools.find(t => t.name === 'memory_search')!.handler(input) as Promise<SearchResponse>;
 }

@@ -5,9 +5,9 @@
  * that test file, so it never runs the shipped code. These tests import the
  * real class and drive it through in-memory repositories.
  *
- * `it.fails` marks a known gap: the test states the behaviour the service
- * should have and currently does not. When the gap is fixed the test starts
- * passing, vitest reports it, and `.fails` should be removed.
+ * The "registry, not caller" cases guard the rule that a claimant's
+ * capabilities, limits and stored identity come from IClaimantRepository,
+ * never from the object the caller passes in.
  */
 import { describe, it, expect, beforeEach } from 'vitest';
 import { ClaimService } from '../src/application/claim-service.js';
@@ -155,39 +155,74 @@ describe('ClaimService (real implementation)', () => {
     });
 
     it('rejects a claimant missing a required capability', async () => {
+      claimants.byId.set('alice', who('alice', { capabilities: ['rust'] }));
       issues.byId.set('cap', issue('cap', { requiredCapabilities: ['rust', 'wasm'] }));
-      const r = await svc.claim('cap', who('alice', { capabilities: ['rust'] }));
+      const r = await svc.claim('cap', alice);
       expect(r).toMatchObject({
         success: false,
         error: { code: 'CAPABILITY_MISMATCH', details: { missingCapabilities: ['wasm'] } },
       });
     });
 
+    it('returns CLAIMANT_NOT_FOUND and writes nothing for an unregistered claimant', async () => {
+      const r = await svc.claim('i1', who('ghost'));
+      expect(r).toMatchObject({ success: false, error: { code: 'CLAIMANT_NOT_FOUND' } });
+      expect(claims.saves).toBe(0);
+      expect(events.events).toHaveLength(0);
+    });
+
     it.each<ClaimStatus>(['pending_handoff', 'in_review', 'paused', 'blocked'])(
-      'KNOWN GAP: a third party can take over an issue whose claim is %s',
+      'refuses a takeover while the claim is %s',
       async (status) => {
         await svc.claim('i1', alice);
         setStatus(status);
         const r = await svc.claim('i1', mallory);
-        // Documents current behaviour: only `active` blocks a new claim.
-        expect(r.success).toBe(true);
-        expect(claims.byIssue.get('i1')!.claimant.id).toBe('mallory');
+        expect(r).toMatchObject({ success: false, error: { code: 'ALREADY_CLAIMED' } });
+        expect(claims.byIssue.get('i1')!.claimant.id).toBe('alice');
+        expect(claims.byIssue.get('i1')!.status).toBe(status);
       },
     );
 
-    it.fails('KNOWN GAP: capabilities should come from the claimant registry, not the caller', async () => {
+    it.each<ClaimStatus>(['completed', 'released', 'expired'])(
+      'allows a new claim once the previous one is %s',
+      async (terminal) => {
+        await svc.claim('i1', alice);
+        setStatus(terminal);
+        const r = await svc.claim('i1', bob);
+        expect(r.success).toBe(true);
+        expect(claims.byIssue.get('i1')!.claimant.id).toBe('bob');
+      },
+    );
+
+    it('takes capabilities from the claimant registry, not the caller', async () => {
       issues.byId.set('cap', issue('cap', { requiredCapabilities: ['admin'] }));
       // mallory is registered without capabilities but asserts one in the call.
       const r = await svc.claim('cap', who('mallory', { capabilities: ['admin'] }));
-      expect(r.success).toBe(false);
+      expect(r).toMatchObject({ success: false, error: { code: 'CAPABILITY_MISMATCH' } });
     });
 
-    it.fails('KNOWN GAP: maxConcurrentClaims should not be raised by the caller', async () => {
+    it('honours registered capabilities the caller left out', async () => {
+      claimants.byId.set('alice', who('alice', { capabilities: ['admin'] }));
+      issues.byId.set('cap', issue('cap', { requiredCapabilities: ['admin'] }));
+      const r = await svc.claim('cap', who('alice'));
+      expect(r.success).toBe(true);
+    });
+
+    it('takes maxConcurrentClaims from the registry, not the caller', async () => {
       claimants.byId.set('alice', who('alice', { maxConcurrentClaims: 1 }));
       issues.byId.set('x', issue('x'));
-      await svc.claim('x', who('alice', { maxConcurrentClaims: 1 }));
+      await svc.claim('x', alice);
       const r = await svc.claim('i1', who('alice', { maxConcurrentClaims: 99 }));
-      expect(r.success).toBe(false);
+      expect(r).toMatchObject({
+        success: false,
+        error: { code: 'MAX_CLAIMS_EXCEEDED', details: { maxClaims: 1 } },
+      });
+    });
+
+    it('stores the registered claimant record on the claim', async () => {
+      claimants.byId.set('alice', who('alice', { name: 'Alice (registered)' }));
+      const r = await svc.claim('i1', who('alice', { name: 'spoofed', capabilities: ['admin'] }));
+      expect(r.claim?.claimant).toEqual(who('alice', { name: 'Alice (registered)' }));
     });
   });
 
@@ -270,17 +305,40 @@ describe('ClaimService (real implementation)', () => {
       expect(claims.byIssue.get('i1')!.claimant.id).toBe('alice');
     });
 
-    it('accept respects the target claimant capacity', async () => {
+    it('accept respects the registered capacity of the target claimant', async () => {
       await svc.requestHandoff('i1', alice, bob, 'pto');
-      const full = who('bob', { maxConcurrentClaims: 0 });
-      await expectCode(svc.acceptHandoff('i1', full), 'MAX_CLAIMS_EXCEEDED');
+      claimants.byId.set('bob', who('bob', { maxConcurrentClaims: 0 }));
+      await expectCode(svc.acceptHandoff('i1', bob), 'MAX_CLAIMS_EXCEEDED');
       expect(claims.byIssue.get('i1')!.claimant.id).toBe('alice');
     });
 
-    it.fails('KNOWN GAP: accept should store the registered claimant, not caller-supplied fields', async () => {
+    it('accept ignores a capacity the caller raises', async () => {
+      await svc.requestHandoff('i1', alice, bob, 'pto');
+      claimants.byId.set('bob', who('bob', { maxConcurrentClaims: 0 }));
+      await expectCode(
+        svc.acceptHandoff('i1', who('bob', { maxConcurrentClaims: 99 })),
+        'MAX_CLAIMS_EXCEEDED',
+      );
+    });
+
+    it('accept stores the registered claimant, not caller-supplied fields', async () => {
       await svc.requestHandoff('i1', alice, bob, 'pto');
       await svc.acceptHandoff('i1', who('bob', { capabilities: ['admin'] }));
-      expect(claims.byIssue.get('i1')!.claimant.capabilities ?? []).not.toContain('admin');
+      const owner = claims.byIssue.get('i1')!.claimant;
+      expect(owner).toEqual(bob);
+      expect(events.events.at(-2)).toMatchObject({
+        type: 'handoff:accepted',
+        payload: { to: bob },
+      });
+    });
+
+    it('accept fails with CLAIMANT_NOT_FOUND once the target is no longer registered', async () => {
+      await svc.requestHandoff('i1', alice, bob, 'pto');
+      claimants.byId.delete('bob');
+      await expectCode(svc.acceptHandoff('i1', bob), 'CLAIMANT_NOT_FOUND');
+      const c = claims.byIssue.get('i1')!;
+      expect(c.claimant.id).toBe('alice');
+      expect(c.handoffChain![0].status).toBe('pending');
     });
   });
 
@@ -336,15 +394,25 @@ describe('ClaimService (real implementation)', () => {
       expect(claims.byIssue.get('i1')!.status).toBe('active');
     });
 
-    it.each<ClaimStatus>(['completed', 'released', 'expired'])(
-      'KNOWN GAP: revives a %s (terminal) claim into in_review',
-      async (terminal) => {
-        setStatus(terminal);
-        await svc.requestReview('i1', [bob]);
-        // Documents current behaviour: no transition check, unlike updateStatus().
-        expect(claims.byIssue.get('i1')!.status).toBe('in_review');
+    it.each<ClaimStatus>(['completed', 'released', 'expired', 'pending_handoff'])(
+      'refuses to move a %s claim into in_review',
+      async (status) => {
+        setStatus(status);
+        await expectCode(svc.requestReview('i1', [bob]), 'INVALID_STATUS_TRANSITION');
+        const c = claims.byIssue.get('i1')!;
+        expect(c.status).toBe(status);
+        expect(c.reviewers).toEqual([]);
+        expect(events.types()).not.toContain('review:requested');
       },
     );
+
+    it('allows re-requesting review on a claim already in review', async () => {
+      await svc.requestReview('i1', [bob]);
+      await svc.requestReview('i1', [mallory]);
+      const c = claims.byIssue.get('i1')!;
+      expect(c.status).toBe('in_review');
+      expect(c.reviewers!.map((r) => r.id)).toEqual(['mallory']);
+    });
   });
 
   // ---------------------------------------------------------------------------

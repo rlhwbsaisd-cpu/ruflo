@@ -47,6 +47,7 @@ import {
   createHandoffRejectedEvent,
   createReviewRequestedEvent,
 } from '../domain/events.js';
+import { isActiveClaim } from '../domain/rules.js';
 
 // =============================================================================
 // Service Interface
@@ -156,7 +157,7 @@ export class ClaimService implements IClaimService {
   // Claiming
   // ==========================================================================
 
-  async claim(issueId: string, claimant: Claimant): Promise<ClaimResult> {
+  async claim(issueId: string, requester: Claimant): Promise<ClaimResult> {
     // Validate issue exists
     const issue = await this.issueRepository.findById(issueId);
     if (!issue) {
@@ -169,15 +170,30 @@ export class ClaimService implements IClaimService {
       };
     }
 
-    // Check if already claimed
+    // Check if already claimed. Every non-terminal status other than
+    // `stealable` holds the issue (domain rule isActiveClaim), so a paused,
+    // blocked, in-review or pending-handoff claim cannot be taken over here.
     const existingClaim = await this.claimRepository.findByIssueId(issueId);
-    if (existingClaim && existingClaim.status === 'active') {
+    if (existingClaim && isActiveClaim(existingClaim.status)) {
       return {
         success: false,
         error: {
           code: 'ALREADY_CLAIMED',
           message: `Issue ${issueId} is already claimed by ${existingClaim.claimant.name}`,
-          details: { currentClaimant: existingClaim.claimant },
+          details: { currentClaimant: existingClaim.claimant, currentStatus: existingClaim.status },
+        },
+      };
+    }
+
+    // Capabilities and limits come from the claimant registry, never from
+    // the caller-supplied object, so a caller cannot grant itself either.
+    const claimant = await this.claimantRepository.findById(requester.id);
+    if (!claimant) {
+      return {
+        success: false,
+        error: {
+          code: 'CLAIMANT_NOT_FOUND',
+          message: `Claimant ${requester.id} is not registered`,
         },
       };
     }
@@ -373,13 +389,23 @@ export class ClaimService implements IClaimService {
       );
     }
 
+    // The new owner is the registered claimant record, not the caller's
+    // object: its limits and capabilities are what the claim will carry.
+    const newOwner = await this.claimantRepository.findById(claimant.id);
+    if (!newOwner) {
+      throw new ClaimOperationError(
+        'CLAIMANT_NOT_FOUND',
+        `Claimant ${claimant.id} is not registered`
+      );
+    }
+
     // Check claimant's workload
-    const currentClaimCount = await this.claimRepository.countByClaimant(claimant.id);
-    const maxClaims = claimant.maxConcurrentClaims ?? 5;
+    const currentClaimCount = await this.claimRepository.countByClaimant(newOwner.id);
+    const maxClaims = newOwner.maxConcurrentClaims ?? 5;
     if (currentClaimCount >= maxClaims) {
       throw new ClaimOperationError(
         'MAX_CLAIMS_EXCEEDED',
-        `Cannot accept handoff: claimant ${claimant.name} at max capacity`
+        `Cannot accept handoff: claimant ${newOwner.name} at max capacity`
       );
     }
 
@@ -389,7 +415,7 @@ export class ClaimService implements IClaimService {
 
     // Transfer claim to new owner
     const previousClaimant = claim.claimant;
-    claim.claimant = claimant;
+    claim.claimant = newOwner;
     claim.status = 'active';
     claim.lastActivityAt = new Date();
 
@@ -401,7 +427,7 @@ export class ClaimService implements IClaimService {
       issueId,
       pendingHandoff.id,
       previousClaimant,
-      claimant
+      newOwner
     );
     await this.eventStore.append(acceptEvent);
 
@@ -516,6 +542,18 @@ export class ClaimService implements IClaimService {
     // Validate claim exists
     if (!claim) {
       throw new ClaimOperationError('NOT_CLAIMED', `Issue ${issueId} is not claimed`);
+    }
+
+    // Same transition table as updateStatus(): a completed, released or
+    // expired claim must not come back as in_review. Re-requesting review
+    // on a claim already in review is allowed.
+    const validTransitions = this.getValidStatusTransitions(claim.status);
+    if (claim.status !== 'in_review' && !validTransitions.includes('in_review')) {
+      throw new ClaimOperationError(
+        'INVALID_STATUS_TRANSITION',
+        `Cannot request review on a claim in status ${claim.status}`,
+        { currentStatus: claim.status, requestedStatus: 'in_review', validTransitions }
+      );
     }
 
     // Validate at least one reviewer

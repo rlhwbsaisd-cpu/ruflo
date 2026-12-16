@@ -439,6 +439,44 @@ jobs:
           name: v3-coverage
           path: v3/__tests__/coverage/
 
+  guidance-tests:
+    # @claude-flow/guidance keeps its suites in tests/, which the root vitest
+    # include (@claude-flow/**/__tests__/**) never collects, and no other job
+    # ran its own config: none of its tests ran in CI. Its config maps
+    # @claude-flow/hooks to source; the hooks source imports built workspace
+    # packages (@claude-flow/security), so its dependencies are built first.
+    name: Test guidance
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: ${{ env.PNPM_VERSION }}
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+          cache-dependency-path: v3/pnpm-lock.yaml
+
+      - name: Install dependencies
+        working-directory: v3
+        run: pnpm install --frozen-lockfile
+
+      - name: Build the workspace packages guidance depends on
+        working-directory: v3
+        run: pnpm --filter "@claude-flow/guidance^..." run build
+
+      - name: Run guidance tests
+        working-directory: v3/@claude-flow/guidance
+        run: ./node_modules/.bin/vitest run
+
   typecheck:
     name: Type Check V3
     runs-on: ubuntu-latest

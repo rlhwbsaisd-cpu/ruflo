@@ -39,9 +39,9 @@ jobs:
       - name: Lint code
         run: npm run lint
 
-      - name: Type check
-        run: npm run typecheck || echo "⚠️ Type checking skipped (TypeScript compiler crash)"
-        continue-on-error: true
+      # No type check here: the root has had no `typecheck` script since
+      # 1b6a1971f. tests/*.test.ts are type-checked in the test job below;
+      # package sources in v3-ci.yml.
 
       - name: Check for outdated dependencies
         run: npm outdated || true

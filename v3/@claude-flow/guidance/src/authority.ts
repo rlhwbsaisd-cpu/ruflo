@@ -26,6 +26,7 @@
 
 import { createHmac, randomUUID } from 'node:crypto';
 import { timingSafeEqual } from './crypto-utils.js';
+import { findReDoSRisk } from './regex-safety.js';
 
 // ============================================================================
 // Types
@@ -660,23 +661,24 @@ export class IrreversibilityClassifier {
   /**
    * Add a pattern to a classification.
    *
-   * Validates the pattern against ReDoS heuristics before accepting it.
-   * Rejects patterns with nested quantifiers (e.g., `(a+)+`) that can
-   * cause catastrophic backtracking.
+   * Rejects a pattern whose backtracking can be exponential in the length of
+   * the action: a repeated group whose body varies in length (`(a+)+`,
+   * `(\w+\s?)+`) or holds an alternation (`(a|aa)+`). See regex-safety.ts.
    *
-   * @throws Error if the pattern is invalid regex or contains ReDoS-prone constructs
+   * @throws Error if the pattern is over 500 characters, is invalid regex or
+   *   contains a ReDoS-prone construct
    */
   addPattern(classification: IrreversibilityClass, pattern: string): void {
-    // ReDoS heuristic: reject nested quantifiers like (a+)+, (a*)+, (a+)*, etc.
-    if (/([+*]|\{[0-9]+,?\})\s*\)[\s]*[+*]|\{[0-9]+,?\}/.test(pattern)) {
-      throw new Error(`Pattern rejected: nested quantifiers detected (potential ReDoS): ${pattern}`);
-    }
-    // Also reject patterns longer than 500 chars as a sanity bound
     if (pattern.length > 500) {
       throw new Error(`Pattern rejected: exceeds maximum length of 500 characters`);
     }
 
+    // Compile first: the ReDoS scan relies on valid syntax.
     const regex = new RegExp(pattern, 'i');
+    const risk = findReDoSRisk(pattern);
+    if (risk) {
+      throw new Error(`Pattern rejected: ${risk} detected (potential ReDoS): ${pattern}`);
+    }
 
     switch (classification) {
       case 'irreversible':

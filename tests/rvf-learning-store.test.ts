@@ -7,7 +7,7 @@
  * Run: npx tsx --test tests/rvf-learning-store.test.ts
  */
 
-import { describe, it, before, after, beforeEach, afterEach } from 'node:test';
+import { describe, it, beforeAll, beforeEach, afterEach } from 'vitest';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -126,7 +126,7 @@ describe('RvfLearningStore', () => {
   // ===== 2. Patterns =====
 
   describe('patterns', () => {
-    before(async () => {});
+    beforeAll(async () => {});
 
     it('savePatterns stores and loadPatterns retrieves', async () => {
       await store.initialize();

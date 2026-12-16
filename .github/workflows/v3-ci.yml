@@ -440,11 +440,14 @@ jobs:
           path: v3/__tests__/coverage/
 
   guidance-tests:
-    # @claude-flow/guidance keeps its suites in tests/, which the root vitest
-    # include (@claude-flow/**/__tests__/**) never collects, and no other job
-    # ran its own config: none of its tests ran in CI. Its config maps
-    # @claude-flow/hooks to source; the hooks source imports built workspace
-    # packages (@claude-flow/security), so its dependencies are built first.
+    # @claude-flow/guidance keeps its suites in tests/, outside the
+    # @claude-flow/**/__tests__/** include of the test job above. The
+    # repo-wide ratchet in ci.yml collects them without the package's config;
+    # there hooks.test.ts and integration.test.ts cannot load and sit in its
+    # failure baseline (scripts/ci-test-baseline.txt). This job runs every suite
+    # with guidance's own config, which maps @claude-flow/hooks to source. That
+    # source imports the built @claude-flow/security, so the packages guidance
+    # depends on are built first.
     name: Test guidance
     runs-on: ubuntu-latest
     timeout-minutes: 15

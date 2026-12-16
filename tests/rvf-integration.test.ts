@@ -1,4 +1,4 @@
-import { describe, it, before, after, beforeEach } from 'node:test';
+import { describe, it, beforeAll, afterAll, beforeEach } from 'vitest';
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -52,10 +52,10 @@ let tmpDir: string;
 // ---------------------------------------------------------------------------
 
 describe('Provider Selection', () => {
-  before(() => {
+  beforeAll(() => {
     tmpDir = mkdtempSync(join(tmpdir(), 'rvf-prov-'));
   });
-  after(() => {
+  afterAll(() => {
     rmSync(tmpDir, { recursive: true, force: true });
   });
 
@@ -115,11 +115,11 @@ describe('RVF Path Extension', () => {
   let db: IMemoryBackend;
   let dir: string;
 
-  before(async () => {
+  beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'rvf-ext-'));
     db = await createDatabase(join(dir, 'foo.db'), { provider: 'rvf' });
   });
-  after(async () => {
+  afterAll(async () => {
     await db.shutdown();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -154,11 +154,11 @@ describe('IMemoryBackend Contract (RVF)', () => {
   let db: IMemoryBackend;
   let dir: string;
 
-  before(async () => {
+  beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'rvf-contract-'));
     db = await createDatabase(join(dir, 'contract.rvf'), { provider: 'rvf' });
   });
-  after(async () => {
+  afterAll(async () => {
     await db.shutdown();
     rmSync(dir, { recursive: true, force: true });
   });
@@ -279,10 +279,10 @@ describe('IMemoryBackend Contract (RVF)', () => {
 describe('Data Migration (JSON -> RVF)', () => {
   let dir: string;
 
-  before(() => {
+  beforeAll(() => {
     dir = mkdtempSync(join(tmpdir(), 'rvf-migrate-'));
   });
-  after(() => {
+  afterAll(() => {
     rmSync(dir, { recursive: true, force: true });
   });
 
@@ -338,13 +338,13 @@ describe('Concurrent Operations', () => {
   let db: IMemoryBackend;
   let dir: string;
 
-  before(async () => {
+  beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'rvf-concurrent-'));
     db = await createDatabase(join(dir, 'concurrent.rvf'), {
       provider: 'rvf',
     });
   });
-  after(async () => {
+  afterAll(async () => {
     await db.shutdown();
     rmSync(dir, { recursive: true, force: true });
   });

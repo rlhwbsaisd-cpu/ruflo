@@ -1,15 +1,12 @@
 /**
- * RVFA Ed25519 signing — verifier contract, parser failures and pinned gaps.
+ * RVFA Ed25519 signing — verifier contract, parser failures and known limits.
  *
  * Drives the real src/appliance/rvfa-signing.ts through files on disk.
  * parseRvfaBinary, canonicalJson and computeSigningDigest are private, so they
  * are reached through RvfaVerifier.verifyAppliance / RvfaSigner.signAppliance.
  *
- * Gaps that remain are pinned rather than fixed. An `it.fails` states the
- * intended behaviour (vitest reports it once the gap is fixed) and has a plain
- * companion test that reproduces today's behaviour with the same setup, so it
- * cannot pass because its setup broke. "current behaviour" tests document
- * weaker points without claiming what the fix should be.
+ * "current behaviour" tests document weaker points (unsigned metadata, lenient
+ * hex decoding) without claiming what a fix should be; change them deliberately.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { mkdtemp, writeFile, readFile, rm } from 'node:fs/promises';
@@ -147,17 +144,17 @@ describe('verifyAppliance: unreadable or malformed files', () => {
     expect(r.errors).toEqual(['Invalid RVFA file: Failed to parse RVFA header JSON']);
   });
 
-  it.each(['[]', '"text"', '42', 'true'])('treats non-object header %s as unsigned', async (json) => {
+  it.each(['null', '[]', '"text"', '42', 'true'])('reports non-object header %s as invalid, without throwing', async (json) => {
     const r = await verify(await writeTmp(rawRvfa(json)));
-    expect(r).toEqual({ valid: false, errors: ['No signature found in RVFA header'] });
+    expect(r).toEqual({ valid: false, errors: ['Invalid RVFA file: RVFA header is not a JSON object'] });
   });
 
-  it('current behaviour: a header of JSON null makes verifyAppliance throw', async () => {
-    await expect(verify(await writeTmp(rawRvfa('null')))).rejects.toThrow(TypeError);
-  });
-
-  it.fails('a header of JSON null is reported as invalid, not thrown', async () => {
-    await expect(verify(await writeTmp(rawRvfa('null')))).resolves.toMatchObject({ valid: false });
+  // An array header used to "sign" successfully while JSON.stringify dropped the signature.
+  it.each(['null', '[]', '"text"'])('signAppliance refuses non-object header %s and leaves the file untouched', async (json) => {
+    const before = rawRvfa(json);
+    const p = await writeTmp(before);
+    await expect(new RvfaSigner(kp.privateKey).signAppliance(p)).rejects.toThrow('RVFA header is not a JSON object');
+    expect((await readFile(p)).equals(before)).toBe(true);
   });
 });
 

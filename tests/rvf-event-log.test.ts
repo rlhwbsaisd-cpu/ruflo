@@ -12,36 +12,13 @@ import { existsSync, mkdirSync, rmSync, readFileSync, writeFileSync, appendFileS
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 
-// Use dynamic import — tsx handles TS source directly.
-const { RvfEventLog } = await import(
-  '../v3/@claude-flow/shared/src/events/rvf-event-log.ts'
-);
+import { RvfEventLog } from '../v3/@claude-flow/shared/src/events/rvf-event-log.js';
+import type { DomainEvent } from '../v3/@claude-flow/shared/src/events/domain-events.js';
+import type { EventSnapshot } from '../v3/@claude-flow/shared/src/events/event-store.js';
 
 // ---------------------------------------------------------------------------
 // Helpers
 // ---------------------------------------------------------------------------
-
-type DomainEvent = {
-  id: string;
-  type: string;
-  aggregateId: string;
-  aggregateType: string;
-  version: number;
-  timestamp: number;
-  source: string;
-  payload: Record<string, unknown>;
-  metadata?: Record<string, unknown>;
-  causationId?: string;
-  correlationId?: string;
-};
-
-type EventSnapshot = {
-  aggregateId: string;
-  aggregateType: string;
-  version: number;
-  state: Record<string, unknown>;
-  timestamp: number;
-};
 
 let tmpCounter = 0;
 
@@ -60,7 +37,7 @@ function makeEvent(
     id: crypto.randomUUID(),
     type,
     aggregateId,
-    aggregateType: 'test' as any,
+    aggregateType: 'task',
     timestamp: timestampOverride ?? Date.now(),
     version: 0,
     source: 'swarm',
@@ -76,7 +53,7 @@ function makeSnapshot(
 ): EventSnapshot {
   return {
     aggregateId,
-    aggregateType: 'test' as any,
+    aggregateType: 'task',
     version,
     state,
     timestamp: Date.now(),

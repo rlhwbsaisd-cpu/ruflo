@@ -60,7 +60,7 @@
     "e2e:live": "RUFLO_E2E_LIVE=1 node scripts/e2e/host-matrix.mjs --live",
     "test:ui": "vitest --ui",
     "test:security": "vitest run v3/__tests__/security/",
-    "lint": "cd v3/@claude-flow/cli && npm run lint || true",
+    "lint": "eslint --no-eslintrc -c config/eslint-root.cjs --ext .js,.mjs,.cjs bin scripts tests",
     "security:audit": "npm audit --audit-level high",
     "security:fix": "npm audit fix",
     "security:test": "npm run test:security",

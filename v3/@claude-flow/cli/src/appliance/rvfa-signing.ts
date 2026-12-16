@@ -190,17 +190,21 @@ function parseRvfaBinary(buf: Buffer): {
   }
 
   const headerJson = buf.subarray(headerStart, headerEnd).toString('utf-8');
-  let header: Record<string, unknown>;
+  let parsed: unknown;
   try {
-    header = JSON.parse(headerJson) as Record<string, unknown>;
+    parsed = JSON.parse(headerJson);
   } catch {
     throw new Error('Failed to parse RVFA header JSON');
+  }
+  // null would crash the callers; an array would silently drop `header.signature`
+  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+    throw new Error('RVFA header is not a JSON object');
   }
 
   const footer = buf.subarray(buf.length - SHA256_SIZE);
   const sectionData = buf.subarray(headerEnd, buf.length - SHA256_SIZE);
 
-  return { header, headerStart, headerEnd, sectionData, footer };
+  return { header: parsed as Record<string, unknown>, headerStart, headerEnd, sectionData, footer };
 }
 
 /**

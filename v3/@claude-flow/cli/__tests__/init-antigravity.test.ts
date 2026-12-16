@@ -113,6 +113,20 @@ describe('init --antigravity writes the agy surface', () => {
     expect(bad.mcp.action).toBe('failed');
   });
 
+  // agy as an npm .cmd shim, which only cmd.exe starts, in a folder whose name
+  // cmd.exe would split or act on if the line were not quoted.
+  it.runIf(process.platform === 'win32')('registers MCP through an agy .cmd shim on Windows with argv intact', () => {
+    const shimDir = path.join(dir, 'agy (shim) & co');
+    mkdirSync(shimDir);
+    const log = path.join(shimDir, 'agy-args.json');
+    writeFileSync(path.join(shimDir, 'agy.js'), `require('fs').writeFileSync(${JSON.stringify(log)}, JSON.stringify(process.argv.slice(2)));\n`);
+    const bin = path.join(shimDir, 'agy.cmd');
+    writeFileSync(bin, `@"${process.execPath}" "%~dp0agy.js" %*\r\n`);
+    const ok = executeAntigravityInit({ targetDir: dir, registerMcp: true, agyBin: bin, skills: false });
+    expect(ok.mcp).toMatchObject({ action: 'registered' });
+    expect(readJson(log)).toEqual(ok.mcp.command.slice(1));
+  });
+
   it('copies the core skills to .agents/skills, keeping edited ones unless --force', () => {
     const r = executeAntigravityInit({ targetDir: dir });
     for (const name of ANTIGRAVITY_SKILLS) {

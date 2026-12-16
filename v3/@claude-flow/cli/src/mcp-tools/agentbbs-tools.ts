@@ -71,6 +71,7 @@ function agentbbsCliAvailable(): boolean {
     // is what resolves the PATHEXT extension. POSIX keeps shell:false so the
     // AGENTBBS_BIN override is never shell-interpreted — same convention as
     // browser-tools.ts and commands/init.ts.
+    // eslint-disable-next-line no-dynamic-shell-command -- bin is agentbbs or the user's own AGENTBBS_BIN; the only arg is fixed
     execFileSync(bin, ['--version'], {
       stdio: 'ignore',
       timeout: 5000,

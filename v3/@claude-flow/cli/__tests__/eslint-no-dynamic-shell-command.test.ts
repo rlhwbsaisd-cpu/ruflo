@@ -2,8 +2,11 @@
  * Pins scripts/eslint-rules/no-dynamic-shell-command.js, the rule `npm run lint`
  * enforces on src/ (#1558, CRIT-02): exec/execSync, and promisified or aliased
  * copies of them, must get a fixed command string, because they run it through
- * a shell. Fixed text may come from a const, a ternary or a template literal of
- * fixed text; a function that merely happens to be called `exec` is not checked.
+ * a shell. spawn/spawnSync/execFile/execFileSync must too, together with every
+ * argv element, when their options set `shell`, which joins it all into one
+ * command line. Fixed text may come from a const, a ternary or a template
+ * literal of fixed text; a function that merely happens to be called `exec` is
+ * not checked.
  */
 import { createRequire } from 'node:module';
 import { describe, it } from 'vitest';
@@ -22,6 +25,9 @@ const tester = new RuleTester({
 
 const CP = "import { exec, execSync } from 'child_process';\n";
 const err = [{ messageId: 'dynamic' }];
+const SP = "import { spawn, spawnSync, execFile, execFileSync } from 'child_process';\n";
+const shellErr = [{ messageId: 'shellOption' }];
+const WIN = "const win = process.platform === 'win32';\n";
 
 tester.run('no-dynamic-shell-command', rule, {
   valid: [
@@ -36,6 +42,14 @@ tester.run('no-dynamic-shell-command', rule, {
     // plugin-repair.ts: an injected runner that takes an argv array.
     'export const f = (exec: (file: string, argv: string[]) => void, file: string, argv: string[]) => exec(file, argv);',
     "import { execSync } from 'some-other-module';\nexport const f = (c: string) => execSync(c);",
+    // shell option: off, absent, or on with nothing but fixed text.
+    SP + 'export const f = (ref: string) => execFileSync("git", ["log", ref], { shell: false });',
+    SP + 'export const f = (ref: string) => spawnSync("git", ["log", ref], { stdio: "pipe" });',
+    SP + 'export const f = (ref: string) => spawn("git", ["log", ref]);',
+    SP + WIN + 'execFileSync("npx", ["-y", "pkg@1.0.0", "--version"], { shell: win });',
+    SP + WIN + 'const DEPTH = "0";\nconst FLAGS = ["--json", `--depth=${DEPTH}`] as const;\nspawnSync("npm", ["ls", ...FLAGS], { shell: win });',
+    SP + WIN + 'const opts = { shell: false };\nexport const f = (x: string) => execFile("git", [x], opts, () => {});',
+    SP + 'export const f = (x: string) => spawnSync("git", [x], { shell: undefined });',
   ],
   invalid: [
     { code: CP + 'export const f = (cmd: string) => execSync(cmd);', errors: err },
@@ -61,5 +75,20 @@ tester.run('no-dynamic-shell-command', rule, {
     },
     { code: "import util from 'node:util';\nimport * as cp from 'child_process';\nconst run = util.promisify(cp.exec);\nexport const f = (x: string) => run(x);", errors: err },
     { code: CP + 'export const f = (...a: [string]) => execSync(...a);', errors: err },
+    // eject.ts before the fix: user input in the argv of a win32 shell spawn.
+    { code: SP + 'export const f = (name: string) => spawnSync("npx", ["-y", "tool", "--name", name], { shell: process.platform === "win32" });', errors: shellErr },
+    { code: SP + 'export const f = (bin: string) => execFileSync(bin, ["--version"], { shell: true });', errors: shellErr },
+    { code: SP + 'export const f = (args: string[]) => spawn("npx", args, { shell: true });', errors: shellErr },
+    { code: SP + 'export const f = (args: string[]) => spawn("npx", ["-y", ...args], { shell: true });', errors: shellErr },
+    { code: SP + WIN + 'const opts = { shell: win };\nexport const f = (x: string) => execFile("git", [x], opts, () => {});', errors: shellErr },
+    { code: SP + "import { promisify } from 'node:util';\nconst run = promisify(execFile);\nexport const f = (x: string) => run('git', [x], { shell: true });", errors: shellErr },
+    { code: "import * as cp from 'node:child_process';\nexport const f = (x: string) => cp.spawnSync('git', [x], { shell: '/bin/sh' });", errors: shellErr },
+    { code: "export async function f(x: string) { const { execFileSync: run } = await import('child_process'); return run('npx', [x], { shell: true }); }", errors: shellErr },
+    // One report per call, at the call, so a directive above it covers a
+    // multi-line argv.
+    {
+      code: SP + 'export const f = (a: string, b: string) =>\n  spawnSync(\n    "npx",\n    [a, b],\n    { shell: true },\n  );',
+      errors: [{ messageId: 'shellOption', line: 3 }],
+    },
   ],
 });

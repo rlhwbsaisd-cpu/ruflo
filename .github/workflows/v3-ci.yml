@@ -475,8 +475,9 @@ jobs:
 
       - name: Lint CLI (no shell command built at runtime)
         working-directory: v3/@claude-flow/cli
-        # .eslintrc.json fails any exec/execSync whose command is not a
-        # fixed string: those run through a shell (#1558, CRIT-02). It also
+        # .eslintrc.json fails any command line a shell parses that is not
+        # fixed text: exec/execSync, and spawn/execFile given a `shell`
+        # option, which joins the command and its argv (#1558, CRIT-02). It also
         # loads the @typescript-eslint plugin, with none of its rules on, only
         # so the eslint-disable comments in src/ that name its rules resolve.
         run: pnpm run lint

@@ -624,16 +624,18 @@ export interface AuditLogEntry {
   readonly timestamp: string;
   /** User ID */
   readonly userId: string;
-  /** User role at time of access */
-  readonly userRole: UserRole;
-  /** Matter ID */
-  readonly matterId: string;
+  /** Role that granted access; absent when roles were not checked or none granted it */
+  readonly userRole?: UserRole;
+  /** Matter ID, from the input's matterContext or the caller's */
+  readonly matterId?: string;
   /** Tool invoked */
   readonly toolName: string;
   /** Document hash (not content) */
   readonly documentHash: string;
   /** Operation type */
   readonly operationType: 'analyze' | 'compare' | 'export';
+  /** Whether the call was allowed and completed */
+  readonly success: boolean;
   /** High-level result (no privileged content) */
   readonly resultSummary: string;
   /** Optional billing reference */
@@ -910,6 +912,7 @@ export const LegalErrorCodes = {
   OBLIGATION_PARSING_FAILED: 'LEGAL_OBLIGATION_PARSING_FAILED',
   PLAYBOOK_INVALID: 'LEGAL_PLAYBOOK_INVALID',
   MATTER_ACCESS_DENIED: 'LEGAL_MATTER_ACCESS_DENIED',
+  ROLE_ACCESS_DENIED: 'LEGAL_ROLE_ACCESS_DENIED',
   ETHICAL_WALL_VIOLATION: 'LEGAL_ETHICAL_WALL_VIOLATION',
   WASM_NOT_INITIALIZED: 'LEGAL_WASM_NOT_INITIALIZED',
   PRIVILEGE_VIOLATION: 'LEGAL_PRIVILEGE_VIOLATION',

@@ -4,7 +4,7 @@
  * Tests for MCP tool handlers with mock data
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeEach } from 'vitest';
 import {
   portfolioRiskTool,
   anomalyDetectTool,
@@ -16,9 +16,9 @@ import {
   getToolNames,
 } from '../src/mcp-tools.js';
 
-// Mock bridges
+// Mock bridges. The handlers construct them with `new`, so the implementations are functions, not arrows.
 vi.mock('../src/bridges/economy-bridge.js', () => ({
-  FinancialEconomyBridge: vi.fn().mockImplementation(() => ({
+  FinancialEconomyBridge: vi.fn().mockImplementation(function () { return {
     initialized: false,
     initialize: vi.fn().mockResolvedValue(undefined),
     calculateRiskMetrics: vi.fn().mockResolvedValue({
@@ -28,11 +28,11 @@ vi.mock('../src/bridges/economy-bridge.js', () => ({
       maxDrawdown: 0.15,
       volatility: 0.18,
     }),
-  })),
+  }; }),
 }));
 
 vi.mock('../src/bridges/sparse-bridge.js', () => ({
-  FinancialSparseBridge: vi.fn().mockImplementation(() => ({
+  FinancialSparseBridge: vi.fn().mockImplementation(function () { return {
     initialized: false,
     initialize: vi.fn().mockResolvedValue(undefined),
     detectTransactionAnomalies: vi.fn().mockResolvedValue([
@@ -55,7 +55,7 @@ vi.mock('../src/bridges/sparse-bridge.js', () => ({
         recovery: 0.01,
       },
     }),
-  })),
+  }; }),
 }));
 
 // Mock context for testing
@@ -67,7 +67,7 @@ const createMockContext = (overrides = {}) => ({
     error: vi.fn(),
   },
   userId: 'test-user',
-  userRoles: ['analyst'],
+  userRoles: ['ADMIN'], // the one FinancialRole allowed all five tools
   auditLogger: {
     log: vi.fn().mockResolvedValue(undefined),
   },
@@ -76,11 +76,9 @@ const createMockContext = (overrides = {}) => ({
 
 describe('Financial Risk MCP Tools', () => {
   beforeEach(() => {
+    // Clears recorded calls only. restoreAllMocks would also drop the bridge mocks' implementations
+    // under vitest 3, leaving every handler after the first test with an empty bridge.
     vi.clearAllMocks();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
   });
 
   describe('Tool Registry', () => {
@@ -252,6 +250,7 @@ describe('Financial Risk MCP Tools', () => {
           {
             id: '550e8400-e29b-41d4-a716-446655440000',
             timestamp: '2024-01-15T10:30:00Z',
+            parties: ['ACC-123', 'ACC-456'],
             amount: 10000,
             type: 'transfer',
           },
@@ -277,6 +276,7 @@ describe('Financial Risk MCP Tools', () => {
             {
               id: '550e8400-e29b-41d4-a716-446655440000',
               timestamp: '2024-01-15T10:30:00Z',
+              parties: ['ACC-123', 'ACC-456'],
               amount: 1000,
             },
           ],
@@ -295,7 +295,7 @@ describe('Financial Risk MCP Tools', () => {
 
       const input = {
         transactions: [
-          { id: '550e8400-e29b-41d4-a716-446655440000', timestamp: '2024-01-15T10:30:00Z', amount: 1000 },
+          { id: '550e8400-e29b-41d4-a716-446655440000', timestamp: '2024-01-15T10:30:00Z', amount: 1000, parties: ['ACC-123'] },
         ],
       };
 
@@ -307,7 +307,7 @@ describe('Financial Risk MCP Tools', () => {
     it('should reject invalid transaction UUID', async () => {
       const input = {
         transactions: [
-          { id: 'invalid-uuid', timestamp: '2024-01-15T10:30:00Z', amount: 1000 },
+          { id: 'invalid-uuid', timestamp: '2024-01-15T10:30:00Z', amount: 1000, parties: ['ACC-123'] },
         ],
       };
 
@@ -319,7 +319,7 @@ describe('Financial Risk MCP Tools', () => {
     it('should reject invalid timestamp', async () => {
       const input = {
         transactions: [
-          { id: '550e8400-e29b-41d4-a716-446655440000', timestamp: 'invalid', amount: 1000 },
+          { id: '550e8400-e29b-41d4-a716-446655440000', timestamp: 'invalid', amount: 1000, parties: ['ACC-123'] },
         ],
       };
 
@@ -350,8 +350,8 @@ describe('Financial Risk MCP Tools', () => {
     it('should handle valid input', async () => {
       const input = {
         marketData: {
-          prices: [100, 101, 102, 103, 104, 105],
-          volumes: [1000, 1100, 1200, 900, 1000, 1100],
+          prices: [100, 101, 102, 103, 104, 105, 104, 106, 107, 108, 109, 110],
+          volumes: [1000, 1100, 1200, 900, 1000, 1100, 1050, 980, 1010, 1120, 1080, 1150],
         },
       };
 
@@ -369,8 +369,8 @@ describe('Financial Risk MCP Tools', () => {
     it('should include regime characteristics', async () => {
       const input = {
         marketData: {
-          prices: [100, 101, 102, 103, 104, 105],
-          volumes: [1000, 1100, 1200, 900, 1000, 1100],
+          prices: [100, 101, 102, 103, 104, 105, 104, 106, 107, 108, 109, 110],
+          volumes: [1000, 1100, 1200, 900, 1000, 1100, 1050, 980, 1010, 1120, 1080, 1150],
         },
       };
 
@@ -384,8 +384,8 @@ describe('Financial Risk MCP Tools', () => {
     it('should handle lookback period', async () => {
       const input = {
         marketData: {
-          prices: [100, 101, 102],
-          volumes: [1000, 1100, 1200],
+          prices: [100, 101, 102, 103, 104, 105, 104, 106, 107, 108, 109, 110],
+          volumes: [1000, 1100, 1200, 900, 1000, 1100, 1050, 980, 1010, 1120, 1080, 1150],
         },
         lookbackPeriod: 30,
       };
@@ -431,7 +431,7 @@ describe('Financial Risk MCP Tools', () => {
       const input = {
         entity: 'ACME Bank',
         regulations: ['basel3', 'aml'],
-        scope: 'full',
+        scope: 'all',
       };
 
       const result = await complianceCheckTool.handler(input, createMockContext());
@@ -640,7 +640,7 @@ describe('Financial Risk MCP Tools', () => {
       const context = createMockContext();
       const input = {
         transactions: [
-          { id: '550e8400-e29b-41d4-a716-446655440000', timestamp: '2024-01-15T10:30:00Z', amount: 1000 },
+          { id: '550e8400-e29b-41d4-a716-446655440000', timestamp: '2024-01-15T10:30:00Z', amount: 1000, parties: ['ACC-123'] },
         ],
       };
 

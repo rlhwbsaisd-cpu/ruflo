@@ -40,6 +40,8 @@ import {
 } from './types.js';
 import { createAttentionBridge } from './bridges/attention-bridge.js';
 import { createDAGBridge } from './bridges/dag-bridge.js';
+import { withAccessControl } from './access-control.js';
+import type { AccessContext } from './access-control.js';
 
 // ============================================================================
 // MCP Tool Types
@@ -63,7 +65,7 @@ export interface MCPTool<TInput = unknown, TOutput = unknown> {
 /**
  * Tool execution context
  */
-export interface ToolContext {
+export interface ToolContext extends AccessContext {
   get<T>(key: string): T | undefined;
   set<T>(key: string, value: T): void;
   bridges: {
@@ -78,6 +80,8 @@ export interface ToolContext {
 export interface MCPToolResult<T = unknown> {
   content: Array<{ type: 'text'; text: string }>;
   data?: T;
+  /** Set on failures, so MCP clients can tell a failed call from a result. */
+  isError?: boolean;
 }
 
 // ============================================================================
@@ -98,7 +102,7 @@ export const clauseExtractTool: MCPTool<
   category: 'legal',
   version: '3.0.0-alpha.1',
   inputSchema: ClauseExtractInputSchema,
-  handler: async (input, context) => {
+  handler: withAccessControl('clause-extract', 'analyze', ['document'], async (input, context) => {
     const startTime = Date.now();
 
     try {
@@ -148,9 +152,10 @@ export const clauseExtractTool: MCPTool<
             durationMs: Date.now() - startTime,
           }, null, 2),
         }],
+        isError: true,
       };
     }
-  },
+  }),
 };
 
 // ============================================================================
@@ -171,7 +176,7 @@ export const riskAssessTool: MCPTool<
   category: 'legal',
   version: '3.0.0-alpha.1',
   inputSchema: RiskAssessInputSchema,
-  handler: async (input, context) => {
+  handler: withAccessControl('risk-assess', 'analyze', ['document'], async (input, context) => {
     const startTime = Date.now();
 
     try {
@@ -228,9 +233,10 @@ export const riskAssessTool: MCPTool<
             durationMs: Date.now() - startTime,
           }, null, 2),
         }],
+        isError: true,
       };
     }
-  },
+  }),
 };
 
 // ============================================================================
@@ -251,7 +257,7 @@ export const contractCompareTool: MCPTool<
   category: 'legal',
   version: '3.0.0-alpha.1',
   inputSchema: ContractCompareInputSchema,
-  handler: async (input, context) => {
+  handler: withAccessControl('contract-compare', 'compare', ['baseDocument', 'compareDocument'], async (input, context) => {
     const startTime = Date.now();
 
     try {
@@ -319,9 +325,10 @@ export const contractCompareTool: MCPTool<
             durationMs: Date.now() - startTime,
           }, null, 2),
         }],
+        isError: true,
       };
     }
-  },
+  }),
 };
 
 // ============================================================================
@@ -342,7 +349,7 @@ export const obligationTrackTool: MCPTool<
   category: 'legal',
   version: '3.0.0-alpha.1',
   inputSchema: ObligationTrackInputSchema,
-  handler: async (input, context) => {
+  handler: withAccessControl('obligation-track', 'analyze', ['document'], async (input, context) => {
     const startTime = Date.now();
 
     try {
@@ -415,9 +422,10 @@ export const obligationTrackTool: MCPTool<
             durationMs: Date.now() - startTime,
           }, null, 2),
         }],
+        isError: true,
       };
     }
-  },
+  }),
 };
 
 // ============================================================================
@@ -438,7 +446,7 @@ export const playbookMatchTool: MCPTool<
   category: 'legal',
   version: '3.0.0-alpha.1',
   inputSchema: PlaybookMatchInputSchema,
-  handler: async (input, context) => {
+  handler: withAccessControl('playbook-match', 'analyze', ['document'], async (input, context) => {
     const startTime = Date.now();
 
     try {
@@ -510,9 +518,10 @@ export const playbookMatchTool: MCPTool<
             durationMs: Date.now() - startTime,
           }, null, 2),
         }],
+        isError: true,
       };
     }
-  },
+  }),
 };
 
 // ============================================================================
@@ -1221,12 +1230,13 @@ export const toolHandlers = new Map<string, MCPTool['handler']>([
 ]);
 
 /**
- * Create tool context with bridges
+ * Create tool context with bridges, plus the caller's identity for role checks and audit
  */
-export function createToolContext(): ToolContext {
+export function createToolContext(access: AccessContext = {}): ToolContext {
   const store = new Map<string, unknown>();
 
   return {
+    ...access,
     get: <T>(key: string) => store.get(key) as T | undefined,
     set: <T>(key: string, value: T) => { store.set(key, value); },
     bridges: {

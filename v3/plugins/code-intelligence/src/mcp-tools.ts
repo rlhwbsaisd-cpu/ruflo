@@ -86,6 +86,8 @@ export interface ToolContext {
 export interface MCPToolResult<T = unknown> {
   content: Array<{ type: 'text'; text: string }>;
   data?: T;
+  /** Set on failures, so MCP clients can tell a failed call from a result. */
+  isError?: boolean;
 }
 
 // ============================================================================
@@ -220,6 +222,7 @@ export const semanticSearchTool: MCPTool<
             durationMs: Date.now() - startTime,
           }, null, 2),
         }],
+        isError: true,
       };
     }
   },
@@ -325,6 +328,7 @@ export const architectureAnalyzeTool: MCPTool<
             durationMs: Date.now() - startTime,
           }, null, 2),
         }],
+        isError: true,
       };
     }
   },
@@ -443,6 +447,7 @@ export const refactorImpactTool: MCPTool<
             durationMs: Date.now() - startTime,
           }, null, 2),
         }],
+        isError: true,
       };
     }
   },
@@ -558,6 +563,7 @@ export const splitSuggestTool: MCPTool<
             durationMs: Date.now() - startTime,
           }, null, 2),
         }],
+        isError: true,
       };
     }
   },
@@ -638,6 +644,7 @@ export const learnPatternsTool: MCPTool<
             durationMs: Date.now() - startTime,
           }, null, 2),
         }],
+        isError: true,
       };
     }
   },

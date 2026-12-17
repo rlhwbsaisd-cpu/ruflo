@@ -946,7 +946,10 @@ export class CodeIntelligenceError extends Error {
  * Secret patterns for masking
  */
 export const SECRET_PATTERNS = [
-  /(['"])(?:api[_-]?key|apikey|secret|password|token|auth)['"]\s*[:=]\s*['"][^'"]+['"]/gi,
+  // A quoted value assigned to a secret-looking key: `"apiKey": "..."`, but also the plain
+  // assignments code uses (`apiKey = "..."`, `AWS_SECRET_ACCESS_KEY: '...'`, `githubToken = "..."`).
+  // The identifier tail is bounded so a long identifier cannot make the match backtrack heavily.
+  /['"]?(?:api[_-]?key|apikey|secret|password|token|auth)[\w-]{0,40}['"]?\s*[:=]\s*['"][^'"]+['"]/gi,
   /(?:sk|pk)[-_](?:live|test)[-_][a-zA-Z0-9]{24,}/g,
   /ghp_[a-zA-Z0-9]{36}/g,
   /-----BEGIN (?:RSA |EC )?PRIVATE KEY-----/g,

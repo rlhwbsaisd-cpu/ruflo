@@ -438,28 +438,29 @@ describe('Financial Risk Types', () => {
     });
   });
 
+  // The helpers build MCP tool results: the payload is JSON in content[0].text, and isError marks failures.
   describe('Result Helpers', () => {
     it('should create success result', () => {
       const data = { riskScore: 0.75, recommendations: [] };
       const result = successResult(data);
 
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual(data);
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0].text)).toEqual(data);
     });
 
     it('should create error result from string', () => {
       const result = errorResult('Calculation failed');
 
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Calculation failed');
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).message).toBe('Calculation failed');
     });
 
     it('should create error result from Error object', () => {
       const error = new Error('Portfolio too large');
       const result = errorResult(error);
 
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Portfolio too large');
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).message).toBe('Portfolio too large');
     });
   });
 

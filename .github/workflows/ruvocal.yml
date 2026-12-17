@@ -1,0 +1,59 @@
+name: ruvocal
+# RuFlo Chat UI (ruflo/src/ruvocal) is a SvelteKit app with its own dependencies and vitest workspace, so
+# the root vitest run skips its tests (scripts/ci-test-excluded.txt). This job is their gate: it runs the
+# spec files that pass offline, by name. The others stay in scripts/ci-test-baseline.txt: the migrations
+# and tree/{addChildren,addSibling,buildSubtree,convertLegacyConversation} specs fail against the RVF
+# store; updateUser, conversations-id and user import $lib/server/models, which fetches
+# OPENAI_BASE_URL/models when it loads; and MarkdownRenderer.svelte.test.ts is in the browser project,
+# which only runs with VITEST_BROWSER=true.
+on:
+  pull_request:
+    paths:
+      - 'ruflo/src/ruvocal/**'
+      - '.github/workflows/ruvocal.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'ruflo/src/ruvocal/**'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: ruflo/src/ruvocal
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - run: npm ci --no-audit --no-fund
+      - name: Generate .svelte-kit/tsconfig.json, which tsconfig.json extends
+        run: npx svelte-kit sync
+      - name: Run the spec files that pass offline
+        # Keep this list in step with the ruvocal section of scripts/ci-test-excluded.txt.
+        run: >-
+          npx vitest run
+          src/lib/server/__tests__/conversation-stop-generating.spec.ts
+          src/lib/server/api/__tests__/conversations-message.spec.ts
+          src/lib/server/api/__tests__/conversations.spec.ts
+          src/lib/server/api/__tests__/misc.spec.ts
+          src/lib/server/api/__tests__/user-reports.spec.ts
+          src/lib/server/database/__tests__/rvf.spec.ts
+          src/lib/server/isURLLocal.spec.ts
+          src/lib/server/mcp/clientPool.spec.ts
+          src/lib/server/textGeneration/mcp/mergeServers.spec.ts
+          src/lib/server/textGeneration/mcp/wasmTools.test.ts
+          src/lib/server/urlSafety.spec.ts
+          src/lib/utils/generationState.spec.ts
+          src/lib/utils/marked.spec.ts
+          src/lib/utils/messageUpdates.spec.ts
+          src/lib/utils/template.spec.ts
+          src/lib/utils/toolProgress.spec.ts
+          src/lib/utils/tree/isMessageId.spec.ts
+          src/lib/utils/tree/treeHelpers.spec.ts
+          src/lib/wasm/tests/wasm-capabilities.test.ts

@@ -18,12 +18,16 @@ import { dirname } from 'node:path';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const CLI = join(HERE, '..', 'bin', 'cli.js');
+// RUFLO_DAEMON_AUTOSTART=0: otherwise each CLI call auto-starts a detached daemon in its
+// project (the temp dir, or the repo the tests run from) that outlives the test.
+const CLI_ENV = { ...process.env, RUFLO_DAEMON_AUTOSTART: '0' };
 const CLI_BUILT = existsSync(CLI);
 
 function run(args: string[], cwd: string): { stdout: string; exit: number | null } {
   try {
     const stdout = execFileSync('node', [CLI, ...args], {
       cwd,
+      env: CLI_ENV,
       encoding: 'utf-8',
       stdio: ['ignore', 'pipe', 'pipe'],
       timeout: 60_000,

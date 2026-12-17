@@ -29,6 +29,9 @@ import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 
 const CLI_BIN = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
+// RUFLO_DAEMON_AUTOSTART=0: otherwise each CLI call auto-starts a detached daemon in its
+// project (the temp dir, or the repo the tests run from) that outlives the test.
+const CLI_ENV = { ...process.env, RUFLO_DAEMON_AUTOSTART: '0' };
 
 let scanTarget: string;
 
@@ -40,6 +43,7 @@ let scanTarget: string;
 function scan(...args: string[]) {
   const res = spawnSync(process.execPath, [CLI_BIN, 'security', 'scan', '--target', scanTarget, ...args], {
     encoding: 'utf-8',
+    env: CLI_ENV,
     timeout: 60_000,
   });
   const stdout = res.stdout ?? '';
@@ -192,6 +196,7 @@ describe('security scan — --target fails closed', () => {
     const missing = join(scanTarget, 'no', 'such', 'dir');
     const res = spawnSync(process.execPath, [CLI_BIN, 'security', 'scan', '--target', missing], {
       encoding: 'utf-8',
+      env: CLI_ENV,
       timeout: 60_000,
     });
     expect(`${res.stdout}${res.stderr}`).toContain('Target does not exist');
@@ -206,6 +211,7 @@ describe('security scan — --target fails closed', () => {
     const missing = join(scanTarget, 'typo-target');
     spawnSync(process.execPath, [CLI_BIN, 'security', 'scan', '--target', missing], {
       encoding: 'utf-8',
+      env: CLI_ENV,
       timeout: 60_000,
     });
     expect(existsSync(missing)).toBe(false);
@@ -215,6 +221,7 @@ describe('security scan — --target fails closed', () => {
     const file = join(scanTarget, 'root-eval.ts');
     const res = spawnSync(process.execPath, [CLI_BIN, 'security', 'scan', '--target', file], {
       encoding: 'utf-8',
+      env: CLI_ENV,
       timeout: 60_000,
     });
     expect(`${res.stdout}${res.stderr}`).toContain('Target is not a directory');

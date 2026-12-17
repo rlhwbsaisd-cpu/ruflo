@@ -28,6 +28,9 @@ import { join } from 'path';
 import { tmpdir } from 'os';
 
 const CLI_BIN = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
+// RUFLO_DAEMON_AUTOSTART=0: otherwise each CLI call auto-starts a detached daemon in its
+// project (the temp dir, or the repo the tests run from) that outlives the test.
+const CLI_ENV = { ...process.env, RUFLO_DAEMON_AUTOSTART: '0' };
 const CLI_BUILT = existsSync(CLI_BIN);
 
 // `output.printWarning` writes to stderr — merge both streams so assertions
@@ -37,6 +40,7 @@ function cli(args: string[], cwd: string): { out: string; code: number } {
     encoding: 'utf-8',
     timeout: 30_000,
     cwd,
+    env: CLI_ENV,
   });
   return { out: `${result.stdout ?? ''}${result.stderr ?? ''}`, code: result.status ?? 1 };
 }

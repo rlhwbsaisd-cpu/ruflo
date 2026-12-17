@@ -14,12 +14,15 @@ import { fileURLToPath } from 'url';
 import { buildAdvisorySuffix } from '../src/commands/version.js';
 
 const CLI_BIN = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
+// RUFLO_DAEMON_AUTOSTART=0: otherwise each CLI call auto-starts a detached daemon in its
+// project (the temp dir, or the repo the tests run from) that outlives the test.
+const CLI_ENV = { ...process.env, RUFLO_DAEMON_AUTOSTART: '0' };
 const CLI_BUILT = existsSync(CLI_BIN);
 const MANIFEST_PATH = fileURLToPath(new URL('../catalog-manifest.json', import.meta.url));
 
 function cli(args: string[]): { out: string; code: number } {
   try {
-    const out = execFileSync(process.execPath, [CLI_BIN, ...args], { encoding: 'utf-8', timeout: 15_000 });
+    const out = execFileSync(process.execPath, [CLI_BIN, ...args], { encoding: 'utf-8', env: CLI_ENV, timeout: 15_000 });
     return { out, code: 0 };
   } catch (e) {
     const err = e as { stdout?: string; status?: number };

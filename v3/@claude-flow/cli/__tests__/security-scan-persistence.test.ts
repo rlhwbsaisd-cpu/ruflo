@@ -16,6 +16,9 @@ import { fileURLToPath } from 'url';
 import { getSecurityStatus } from '../src/funnel/local-signals.js';
 
 const CLI_BIN = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
+// RUFLO_DAEMON_AUTOSTART=0: otherwise each CLI call auto-starts a detached daemon in its
+// project (the temp dir, or the repo the tests run from) that outlives the test.
+const CLI_ENV = { ...process.env, RUFLO_DAEMON_AUTOSTART: '0' };
 
 let scanTarget: string;
 
@@ -52,7 +55,7 @@ describe('security scan — result persistence (statusline CVE counter wiring)',
     execFileSync(
       process.execPath,
       [CLI_BIN, 'security', 'scan', '--target', scanTarget, '--depth', 'quick', '--type', 'deps'],
-      { encoding: 'utf-8', timeout: 30_000 },
+      { encoding: 'utf-8', env: CLI_ENV, timeout: 30_000 },
     );
     const outFile = join(scanTarget, '.claude', 'security-scans', 'scan-deps-quick.json');
     expect(existsSync(outFile)).toBe(true);
@@ -77,7 +80,7 @@ describe('security scan — result persistence (statusline CVE counter wiring)',
     execFileSync(
       process.execPath,
       [CLI_BIN, 'security', 'scan', '--target', scanTarget, '--depth', 'quick', '--type', 'deps'],
-      { encoding: 'utf-8', timeout: 30_000 },
+      { encoding: 'utf-8', env: CLI_ENV, timeout: 30_000 },
     );
     const after = getSecurityStatus(scanTarget);
     expect(after.cvesFixed).toBe(0);
@@ -90,7 +93,7 @@ describe('security scan — result persistence (statusline CVE counter wiring)',
       execFileSync(
         process.execPath,
         [CLI_BIN, 'security', 'scan', '--target', scanTarget, '--depth', 'quick', '--type', 'deps'],
-        { encoding: 'utf-8', timeout: 30_000 },
+        { encoding: 'utf-8', env: CLI_ENV, timeout: 30_000 },
       );
     }
     const scanDir = join(scanTarget, '.claude', 'security-scans');

@@ -574,7 +574,12 @@ describe('CLI Build', () => {
     expect(config).toContain('__tests__');
   });
 
-  it('npm run build succeeds', () => {
+  // tsc resolves the CLI's dependencies from its own install (pnpm, v3/). The root
+  // install that scripts/ci-test-ratchet.mjs runs in has none: the optional
+  // nostr-tools, which the source imports, is missing there and tsc fails with
+  // TS2307. ci.yml builds the CLI before that run instead, failing on any other
+  // error; Test V3 Packages (v3-ci.yml) runs this test with the CLI's install.
+  it.runIf(existsSync(join(CLI_DIR, 'node_modules')))('npm run build succeeds', () => {
     const result = execSync('npm run build 2>&1', {
       cwd: CLI_DIR,
       encoding: 'utf-8',

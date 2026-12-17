@@ -86,7 +86,11 @@ jobs:
         # (Complements, not duplicates, the codex package-lock.json fix
         # above it in history — that made npm ci link the package for
         # codex at all; this makes the linked package actually runnable.)
-        run: npm run build --workspace=@claude-flow/security
+        # @claude-flow/mcp has the same gap: the CLI's `mcp start` imports it,
+        # so the end-to-end MCP HTTP tests (mcp-http-foreground-2984,
+        # mcp-http-protocol-tools-2990) saw the server exit with
+        # "Cannot find module .../node_modules/@claude-flow/mcp/dist/index.js".
+        run: npm run build --workspace=@claude-flow/security --workspace=@claude-flow/mcp
 
       - name: Build local @claude-flow/cli-core and overlay onto the installed package
         # dream-cycle 2026-09-21: unlike @claude-flow/security above,

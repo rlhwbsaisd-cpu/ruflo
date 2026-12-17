@@ -17,9 +17,11 @@
  */
 
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { existsSync } from 'fs';
 import { mkdtemp, writeFile, rm } from 'fs/promises';
 import { tmpdir } from 'os';
-import { join } from 'path';
+import { dirname, join } from 'path';
+import { fileURLToPath } from 'url';
 
 import { transportCommand, useCommand } from '../../src/commands/agntcy/transport.js';
 import { agentPublishCommand, validateOasfRecordShape } from '../../src/commands/agntcy/publish.js';
@@ -74,12 +76,23 @@ describe('agntcy command scaffold (ADR-380) — not-configured fallback', () => 
       expect(status.endpoint).toBeUndefined();
     });
 
-    it('reports configured when the endpoint is set and the optional package resolves', async () => {
-      // @agntcy/slim-bindings is pinned to the confirmed-working alpha
-      // (2.0.0-alpha.5, see package.json + runtime.ts's header comment for
-      // why — agntcy/slim#1916) and is a real optionalDependency here, so
-      // this genuinely exercises the "package installed and importable"
-      // path rather than asserting the old "not installed" fallback.
+    it('reports configured when the endpoint is set and the package resolves', async () => {
+      // node:fs stands in for a package that is installed and importable.
+      const status = await detectAgntcyRuntime({ [AGNTCY_ENDPOINT_ENV]: 'https://slim.example.com' }, 'node:fs');
+      expect(status.configured).toBe(true);
+      expect(status.endpoint).toBe('https://slim.example.com');
+      expect(status.reason).toMatch(/resolved/);
+    });
+
+    // @agntcy/slim-bindings is an optionalDependency of this package, pinned in
+    // package.json (see runtime.ts's header comment for why — agntcy/slim#1916).
+    // The CLI's own install (pnpm, v3/) has it; the root install that
+    // scripts/ci-test-ratchet.mjs runs in does not install the CLI's
+    // dependencies at all, so the real package is loaded only where it is there.
+    const slimBindingsInstalled = existsSync(
+      join(dirname(fileURLToPath(import.meta.url)), '../../node_modules/@agntcy/slim-bindings/package.json'),
+    );
+    it.runIf(slimBindingsInstalled)('loads the pinned @agntcy/slim-bindings when it is installed', async () => {
       const status = await detectAgntcyRuntime({ [AGNTCY_ENDPOINT_ENV]: 'https://slim.example.com' });
       expect(status.configured).toBe(true);
       expect(status.endpoint).toBe('https://slim.example.com');

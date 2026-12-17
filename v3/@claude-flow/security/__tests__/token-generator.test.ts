@@ -8,7 +8,7 @@
  * - Timing-safe comparison
  */
 
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import {
   TokenGenerator,
   TokenGeneratorError,
@@ -215,14 +215,23 @@ describe('TokenGenerator', () => {
       expect(payload).toBeNull();
     });
 
-    it('should reject expired signed token', async () => {
-      const signed = generator.generateSignedToken({ userId: '123' }, 1); // 1 second
+    it('should reject expired signed token', () => {
+      // Expiry is checked against Date, and the wall clock can step back during
+      // a real wait (by ~170 ms every ~30 s in a Docker/WSL container, measured),
+      // which left a 1-second token valid after a 1.1 s setTimeout. So the
+      // expiry tests run on a mocked Date from before the token is made, and
+      // move it on rather than waiting.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const signed = generator.generateSignedToken({ userId: '123' }, 1); // 1 second
 
-      // Wait for expiration
-      await new Promise(resolve => setTimeout(resolve, 1100));
+        vi.advanceTimersByTime(1100);
 
-      const payload = generator.verifySignedToken(signed.combined);
-      expect(payload).toBeNull();
+        const payload = generator.verifySignedToken(signed.combined);
+        expect(payload).toBeNull();
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('should reject malformed token', () => {
@@ -288,14 +297,20 @@ describe('TokenGenerator', () => {
   });
 
   describe('Token Expiration Check', () => {
-    it('should detect expired token', async () => {
-      const token = generator.generateWithExpiration(1); // 1 second
+    it('should detect expired token', () => {
+      // On a mocked Date, as 'should reject expired signed token' explains.
+      vi.useFakeTimers({ toFake: ['Date'] });
+      try {
+        const token = generator.generateWithExpiration(1); // 1 second
 
-      expect(generator.isExpired(token)).toBe(false);
+        expect(generator.isExpired(token)).toBe(false);
 
-      await new Promise(resolve => setTimeout(resolve, 1100));
+        vi.advanceTimersByTime(1100);
 
-      expect(generator.isExpired(token)).toBe(true);
+        expect(generator.isExpired(token)).toBe(true);
+      } finally {
+        vi.useRealTimers();
+      }
     });
 
     it('should detect valid token', () => {

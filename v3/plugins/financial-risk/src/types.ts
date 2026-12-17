@@ -32,12 +32,11 @@ export interface MCPTool {
 }
 
 /**
- * MCP Tool result
+ * MCP Tool result: the JSON payload is in content[0].text, and isError marks a failed call.
  */
 export interface MCPToolResult {
-  success: boolean;
-  data?: unknown;
-  error?: string;
+  content: Array<{ type: 'text'; text: string }>;
+  isError?: boolean;
   metadata?: {
     durationMs?: number;
     cached?: boolean;
@@ -655,8 +654,7 @@ export const StressTestInputSchema = z.object({
  */
 export function successResult<T>(data: T, metadata?: MCPToolResult['metadata']): MCPToolResult {
   return {
-    success: true,
-    data,
+    content: [{ type: 'text', text: JSON.stringify(data, null, 2) }],
     metadata,
   };
 }
@@ -665,9 +663,13 @@ export function successResult<T>(data: T, metadata?: MCPToolResult['metadata']):
  * Create an error result
  */
 export function errorResult(error: string | Error, metadata?: MCPToolResult['metadata']): MCPToolResult {
+  const message = error instanceof Error ? error.message : error;
   return {
-    success: false,
-    error: error instanceof Error ? error.message : error,
+    content: [{
+      type: 'text',
+      text: JSON.stringify({ error: true, message, timestamp: new Date().toISOString() }, null, 2),
+    }],
+    isError: true,
     metadata,
   };
 }

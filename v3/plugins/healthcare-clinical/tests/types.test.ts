@@ -375,13 +375,14 @@ describe('Healthcare Clinical Types', () => {
     });
   });
 
+  // The helpers build MCP tool results: the payload is JSON in content[0].text, and isError marks failures.
   describe('Result Helpers', () => {
     it('should create success result', () => {
       const data = { patients: [], searchTime: 100 };
       const result = successResult(data);
 
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual(data);
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0].text)).toEqual(data);
     });
 
     it('should create success result with metadata', () => {
@@ -389,31 +390,31 @@ describe('Healthcare Clinical Types', () => {
       const metadata = { durationMs: 50, cached: true, wasmUsed: false };
       const result = successResult(data, metadata);
 
-      expect(result.success).toBe(true);
-      expect(result.data).toEqual(data);
+      expect(result.isError).toBeUndefined();
+      expect(JSON.parse(result.content[0].text)).toEqual(data);
       expect(result.metadata).toEqual(metadata);
     });
 
     it('should create error result from string', () => {
       const result = errorResult('Something went wrong');
 
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Something went wrong');
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).error).toBe('Something went wrong');
     });
 
     it('should create error result from Error object', () => {
       const error = new Error('Test error message');
       const result = errorResult(error);
 
-      expect(result.success).toBe(false);
-      expect(result.error).toBe('Test error message');
+      expect(result.isError).toBe(true);
+      expect(JSON.parse(result.content[0].text).error).toBe('Test error message');
     });
 
     it('should create error result with metadata', () => {
       const metadata = { durationMs: 10 };
       const result = errorResult('Error', metadata);
 
-      expect(result.success).toBe(false);
+      expect(result.isError).toBe(true);
       expect(result.metadata).toEqual(metadata);
     });
   });

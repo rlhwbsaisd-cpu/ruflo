@@ -1,10 +1,12 @@
 /**
  * Legal Contracts Plugin - MCP Tools Tests
  *
- * Tests for MCP tool handlers with mock data
+ * Runs the tool handlers with the plugin's own tool context (createToolContext), including
+ * the role checks and audit entries added by access-control.ts.
  */
 
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
+import { createHash } from 'crypto';
 import {
   clauseExtractTool,
   riskAssessTool,
@@ -12,124 +14,43 @@ import {
   obligationTrackTool,
   playbookMatchTool,
   legalContractsTools,
-  getTool,
-  getToolNames,
+  toolHandlers,
+  createToolContext,
 } from '../src/mcp-tools.js';
+import type { AccessContext } from '../src/access-control.js';
+import { ComparisonMode, LegalErrorCodes, ObligationType, PartyRole, PlaybookStrictness, RolePermissions } from '../src/types.js';
+import type { AuditLogEntry, UserRole } from '../src/types.js';
 
-// Mock bridges
-vi.mock('../src/bridges/dag-bridge.js', () => ({
-  LegalDAGBridge: vi.fn().mockImplementation(() => ({
-    initialized: false,
-    initialize: vi.fn().mockResolvedValue(undefined),
-    extractClauses: vi.fn().mockResolvedValue([
-      {
-        id: 'clause-1',
-        type: 'indemnification',
-        text: 'The Contractor shall indemnify...',
-        position: { start: 100, end: 250 },
-        confidence: 0.92,
-      },
-      {
-        id: 'clause-2',
-        type: 'termination',
-        text: 'Either party may terminate...',
-        position: { start: 500, end: 650 },
-        confidence: 0.88,
-      },
-    ]),
-    analyzeRisks: vi.fn().mockResolvedValue([
-      {
-        id: 'risk-1',
-        category: 'financial',
-        severity: 'high',
-        description: 'Unlimited liability exposure',
-        clause: 'indemnification',
-        recommendation: 'Add cap on liability',
-      },
-    ]),
-    compareContracts: vi.fn().mockResolvedValue({
-      similarity: 0.75,
-      differences: [
-        {
-          type: 'modification',
-          baseText: 'Original clause text',
-          compareText: 'Modified clause text',
-          significance: 'high',
-        },
-      ],
-    }),
-    extractObligations: vi.fn().mockResolvedValue([
-      {
-        id: 'obl-1',
-        type: 'payment',
-        description: 'Payment due within 30 days',
-        party: 'Buyer',
-        deadline: '30 days from invoice',
-        status: 'pending',
-      },
-    ]),
-    matchPlaybook: vi.fn().mockResolvedValue({
-      matchScore: 0.68,
-      deviations: [
-        {
-          position: 'indemnification',
-          expected: 'Mutual indemnification',
-          actual: 'One-sided indemnification',
-          severity: 'high',
-        },
-      ],
-    }),
-  })),
-}));
+const CONTRACT = [
+  'MASTER SERVICES AGREEMENT between Acme Corp ("Client") and Vendor Inc. ("Contractor").',
+  '1. Indemnification. The Contractor shall indemnify and hold harmless the Client against all claims.',
+  '2. Termination. Either party may terminate this Agreement upon thirty (30) days written notice.',
+  '3. Payment. The Client shall pay each invoice within thirty (30) days of receipt.',
+  '4. Confidentiality. Each party shall keep the other party\'s confidential information secret.',
+].join('\n');
+const PLAYBOOK = JSON.stringify({ id: 'pb-1', name: 'Standard MSA', version: '1.0.0', positions: [] });
 
-vi.mock('../src/bridges/mincut-bridge.js', () => ({
-  LegalMinCutBridge: vi.fn().mockImplementation(() => ({
-    initialized: false,
-    initialize: vi.fn().mockResolvedValue(undefined),
-  })),
-}));
+const sha256 = (text: string) => createHash('sha256').update(text).digest('hex');
+const payload = (result: { content: Array<{ text: string }> }) => JSON.parse(result.content[0].text);
 
-// Mock context for testing
-const createMockContext = (overrides = {}) => ({
-  logger: {
-    debug: vi.fn(),
-    info: vi.fn(),
-    warn: vi.fn(),
-    error: vi.fn(),
-  },
-  userId: 'test-user',
-  userRoles: ['partner'],
-  auditLogger: {
-    log: vi.fn().mockResolvedValue(undefined),
-  },
-  matterContext: {
-    matterId: 'matter-001',
-    clientId: 'client-001',
-  },
-  ...overrides,
-});
+function auditedContext(access: AccessContext = {}) {
+  const entries: AuditLogEntry[] = [];
+  const auditLogger = { log: vi.fn(async (entry: AuditLogEntry) => { entries.push(entry); }) };
+  return { context: createToolContext({ userId: 'user-1', auditLogger, ...access }), entries, auditLogger };
+}
+
+const toolsByName = [
+  { name: 'clause-extract', run: (ctx: ReturnType<typeof createToolContext>) => clauseExtractTool.handler({ document: CONTRACT } as never, ctx) },
+  { name: 'risk-assess', run: (ctx: ReturnType<typeof createToolContext>) => riskAssessTool.handler({ document: CONTRACT, partyRole: 'buyer' } as never, ctx) },
+  { name: 'contract-compare', run: (ctx: ReturnType<typeof createToolContext>) => contractCompareTool.handler({ baseDocument: CONTRACT, compareDocument: CONTRACT.replace('thirty (30)', 'sixty (60)') } as never, ctx) },
+  { name: 'obligation-track', run: (ctx: ReturnType<typeof createToolContext>) => obligationTrackTool.handler({ document: CONTRACT } as never, ctx) },
+  { name: 'playbook-match', run: (ctx: ReturnType<typeof createToolContext>) => playbookMatchTool.handler({ document: CONTRACT, playbook: PLAYBOOK } as never, ctx) },
+] as const;
 
 describe('Legal Contracts MCP Tools', () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
-  afterEach(() => {
-    vi.restoreAllMocks();
-  });
-
   describe('Tool Registry', () => {
     it('should export all 5 tools', () => {
-      expect(legalContractsTools).toHaveLength(5);
-    });
-
-    it('should have correct tool names', () => {
-      const toolNames = legalContractsTools.map(t => t.name);
-      expect(toolNames).toContain('legal/clause-extract');
-      expect(toolNames).toContain('legal/risk-assess');
-      expect(toolNames).toContain('legal/contract-compare');
-      expect(toolNames).toContain('legal/obligation-track');
-      expect(toolNames).toContain('legal/playbook-match');
+      expect(legalContractsTools.map(t => t.name)).toEqual(toolsByName.map(t => `legal/${t.name}`));
     });
 
     it('should have category legal', () => {
@@ -138,562 +59,303 @@ describe('Legal Contracts MCP Tools', () => {
       }
     });
 
-    it('should have version 1.0.0', () => {
+    it('should map every tool name to its handler', () => {
       for (const tool of legalContractsTools) {
-        expect(tool.version).toBe('1.0.0');
+        expect(toolHandlers.get(tool.name)).toBe(tool.handler);
       }
-    });
-
-    it('should get tool by name', () => {
-      const tool = getTool('legal/clause-extract');
-      expect(tool).toBeDefined();
-      expect(tool?.name).toBe('legal/clause-extract');
-    });
-
-    it('should return undefined for unknown tool', () => {
-      const tool = getTool('legal/unknown');
-      expect(tool).toBeUndefined();
-    });
-
-    it('should get all tool names', () => {
-      const names = getToolNames();
-      expect(names).toHaveLength(5);
-      expect(names).toContain('legal/clause-extract');
     });
   });
 
   describe('legal/clause-extract', () => {
-    it('should have correct tool definition', () => {
-      expect(clauseExtractTool.name).toBe('legal/clause-extract');
-      expect(clauseExtractTool.inputSchema.required).toContain('document');
-      expect(clauseExtractTool.cacheable).toBe(true);
+    it('should default the jurisdiction to US', () => {
+      const parsed = clauseExtractTool.inputSchema.safeParse({ document: CONTRACT });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data).toMatchObject({ jurisdiction: 'US', includePositions: true });
     });
 
-    it('should handle valid input', async () => {
-      const input = {
-        document: 'This Agreement is entered into between Party A and Party B. The Contractor shall indemnify the Client against all claims...',
-        clauseTypes: ['indemnification', 'termination'],
-        jurisdiction: 'US',
-      };
-
-      const result = await clauseExtractTool.handler(input, createMockContext());
+    it('should extract clauses', async () => {
+      const result = await toolsByName[0].run(createToolContext());
 
       expect(result.isError).toBeUndefined();
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.clauses).toBeDefined();
-      expect(data.extractionTime).toBeDefined();
+      const data = payload(result);
+      expect(data.success).toBe(true);
+      expect(Array.isArray(data.clauses)).toBe(true);
+      expect(data.metadata).toBeDefined();
+      expect(typeof data.durationMs).toBe('number');
     });
 
-    it('should use default options', async () => {
-      const input = {
-        document: 'Contract text here...',
-      };
-
-      const result = await clauseExtractTool.handler(input, createMockContext());
-
-      expect(result.isError).toBeUndefined();
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.jurisdiction).toBe('US'); // default
-    });
-
-    it('should handle matter context', async () => {
-      const input = {
-        document: 'Contract text...',
-        matterContext: {
-          matterId: 'matter-123',
-          clientId: 'client-456',
-        },
-      };
-
-      const result = await clauseExtractTool.handler(input, createMockContext());
+    it('should accept a matter context', async () => {
+      const result = await clauseExtractTool.handler({ document: CONTRACT, matterContext: { matterId: 'matter-123', clientId: 'client-456' } } as never, createToolContext());
 
       expect(result.isError).toBeUndefined();
     });
 
-    it('should reject unauthorized access', async () => {
-      const context = createMockContext({
-        userRoles: ['client'], // No access to clause-extract
-      });
-
-      const input = {
-        document: 'Contract text...',
-      };
-
-      const result = await clauseExtractTool.handler(input, context);
+    it('should reject a document over the size limit', async () => {
+      const result = await clauseExtractTool.handler({ document: 'a'.repeat(10_000_001) } as never, createToolContext());
 
       expect(result.isError).toBe(true);
+      expect(payload(result).error).toContain('10MB');
     });
 
-    it('should reject document exceeding size limit', async () => {
-      const input = {
-        document: 'a'.repeat(10_000_001),
-      };
-
-      const result = await clauseExtractTool.handler(input, createMockContext());
+    it('should reject a missing document', async () => {
+      const result = await clauseExtractTool.handler({ jurisdiction: 'US' } as never, createToolContext());
 
       expect(result.isError).toBe(true);
+      expect(payload(result).success).toBe(false);
     });
   });
 
   describe('legal/risk-assess', () => {
-    it('should have correct tool definition', () => {
-      expect(riskAssessTool.name).toBe('legal/risk-assess');
-      expect(riskAssessTool.inputSchema.required).toContain('document');
-      expect(riskAssessTool.inputSchema.required).toContain('partyRole');
-    });
-
-    it('should handle valid input', async () => {
-      const input = {
-        document: 'This Agreement contains various provisions...',
-        partyRole: 'buyer',
-        riskCategories: ['financial', 'legal'],
-      };
-
-      const result = await riskAssessTool.handler(input, createMockContext());
+    it('should assess risks for a party', async () => {
+      const result = await toolsByName[1].run(createToolContext());
 
       expect(result.isError).toBeUndefined();
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.risks).toBeDefined();
-      expect(data.overallRiskScore).toBeDefined();
-      expect(data.recommendations).toBeDefined();
+      const data = payload(result);
+      expect(data.partyRole).toBe('buyer');
+      expect(Array.isArray(data.risks)).toBe(true);
+      expect(typeof data.overallScore).toBe('number');
+      expect(data.grade).toBeDefined();
     });
 
-    it('should handle industry context', async () => {
-      const input = {
-        document: 'Contract text...',
-        partyRole: 'seller',
-        industryContext: 'Healthcare',
-        threshold: 'high',
-      };
-
-      const result = await riskAssessTool.handler(input, createMockContext());
+    it('should accept industry context and threshold', async () => {
+      const result = await riskAssessTool.handler({ document: CONTRACT, partyRole: 'seller', industryContext: 'Healthcare', threshold: 'high' } as never, createToolContext());
 
       expect(result.isError).toBeUndefined();
     });
 
-    it('should reject missing partyRole', async () => {
-      const input = {
-        document: 'Contract text...',
-      };
-
-      const result = await riskAssessTool.handler(input, createMockContext());
-
-      expect(result.isError).toBe(true);
-    });
-
-    it('should reject invalid partyRole', async () => {
-      const input = {
-        document: 'Contract text...',
-        partyRole: 'invalid_role',
-      };
-
-      const result = await riskAssessTool.handler(input, createMockContext());
-
-      expect(result.isError).toBe(true);
-    });
-
-    it('should handle all party roles', async () => {
-      const roles = ['buyer', 'seller', 'licensor', 'licensee', 'employer', 'employee'] as const;
-
-      for (const partyRole of roles) {
-        const input = {
-          document: 'Contract text...',
-          partyRole,
-        };
-
-        const result = await riskAssessTool.handler(input, createMockContext());
+    it('should accept every party role', async () => {
+      for (const partyRole of PartyRole.options) {
+        const result = await riskAssessTool.handler({ document: CONTRACT, partyRole } as never, createToolContext());
         expect(result.isError).toBeUndefined();
       }
+    });
+
+    it('should reject a missing or unknown party role', async () => {
+      expect((await riskAssessTool.handler({ document: CONTRACT } as never, createToolContext())).isError).toBe(true);
+      expect((await riskAssessTool.handler({ document: CONTRACT, partyRole: 'invalid_role' } as never, createToolContext())).isError).toBe(true);
     });
   });
 
   describe('legal/contract-compare', () => {
-    it('should have correct tool definition', () => {
-      expect(contractCompareTool.name).toBe('legal/contract-compare');
-      expect(contractCompareTool.inputSchema.required).toContain('baseDocument');
-      expect(contractCompareTool.inputSchema.required).toContain('compareDocument');
-    });
-
-    it('should handle valid input', async () => {
-      const input = {
-        baseDocument: 'Original contract version...',
-        compareDocument: 'Modified contract version...',
-        comparisonMode: 'full',
-      };
-
-      const result = await contractCompareTool.handler(input, createMockContext());
+    it('should compare two documents in full mode by default', async () => {
+      const result = await toolsByName[2].run(createToolContext());
 
       expect(result.isError).toBeUndefined();
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.similarity).toBeDefined();
-      expect(data.differences).toBeDefined();
-      expect(data.comparisonTime).toBeDefined();
+      const data = payload(result);
+      expect(data.mode).toBe('full');
+      expect(Array.isArray(data.changes)).toBe(true);
+      expect(typeof data.similarityScore).toBe('number');
     });
 
-    it('should use default comparison mode', async () => {
-      const input = {
-        baseDocument: 'Base contract...',
-        compareDocument: 'Compare contract...',
-      };
-
-      const result = await contractCompareTool.handler(input, createMockContext());
-
-      expect(result.isError).toBeUndefined();
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.mode).toBe('full'); // default
-    });
-
-    it('should handle focus clause types', async () => {
-      const input = {
-        baseDocument: 'Base contract...',
-        compareDocument: 'Compare contract...',
-        focusClauseTypes: ['termination', 'indemnification'],
-      };
-
-      const result = await contractCompareTool.handler(input, createMockContext());
-
-      expect(result.isError).toBeUndefined();
-    });
-
-    it('should handle all comparison modes', async () => {
-      const modes = ['structural', 'semantic', 'full'] as const;
-
-      for (const comparisonMode of modes) {
-        const input = {
-          baseDocument: 'Base...',
-          compareDocument: 'Compare...',
-          comparisonMode,
-        };
-
-        const result = await contractCompareTool.handler(input, createMockContext());
+    it('should accept every comparison mode', async () => {
+      for (const comparisonMode of ComparisonMode.options) {
+        const result = await contractCompareTool.handler({ baseDocument: CONTRACT, compareDocument: CONTRACT, comparisonMode } as never, createToolContext());
         expect(result.isError).toBeUndefined();
+        expect(payload(result).mode).toBe(comparisonMode);
       }
     });
 
-    it('should reject missing base document', async () => {
-      const input = {
-        compareDocument: 'Compare contract...',
-      };
-
-      const result = await contractCompareTool.handler(input, createMockContext());
+    it('should reject a missing base document', async () => {
+      const result = await contractCompareTool.handler({ compareDocument: CONTRACT } as never, createToolContext());
 
       expect(result.isError).toBe(true);
     });
 
-    it('should reject documents exceeding size limit', async () => {
-      const input = {
-        baseDocument: 'a'.repeat(10_000_001),
-        compareDocument: 'Compare...',
-      };
-
-      const result = await contractCompareTool.handler(input, createMockContext());
+    it('should reject a document over the size limit', async () => {
+      const result = await contractCompareTool.handler({ baseDocument: 'a'.repeat(10_000_001), compareDocument: CONTRACT } as never, createToolContext());
 
       expect(result.isError).toBe(true);
     });
   });
 
   describe('legal/obligation-track', () => {
-    it('should have correct tool definition', () => {
-      expect(obligationTrackTool.name).toBe('legal/obligation-track');
-      expect(obligationTrackTool.inputSchema.required).toContain('document');
-    });
-
-    it('should handle valid input', async () => {
-      const input = {
-        document: 'Agreement with obligations...',
-        party: 'Vendor Inc.',
-        obligationTypes: ['payment', 'delivery'],
-      };
-
-      const result = await obligationTrackTool.handler(input, createMockContext());
+    it('should extract obligations with a timeline', async () => {
+      const result = await obligationTrackTool.handler({ document: CONTRACT, party: 'Vendor Inc.', obligationTypes: ['payment', 'delivery'] } as never, createToolContext());
 
       expect(result.isError).toBeUndefined();
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.obligations).toBeDefined();
+      const data = payload(result);
+      expect(Array.isArray(data.obligations)).toBe(true);
       expect(data.timeline).toBeDefined();
     });
 
-    it('should handle minimal input', async () => {
-      const input = {
-        document: 'Contract with obligations...',
-      };
-
-      const result = await obligationTrackTool.handler(input, createMockContext());
+    it('should accept every obligation type and a timeframe', async () => {
+      const result = await obligationTrackTool.handler({ document: CONTRACT, obligationTypes: ObligationType.options, timeframe: 'next 30 days' } as never, createToolContext());
 
       expect(result.isError).toBeUndefined();
     });
 
-    it('should handle timeframe filter', async () => {
-      const input = {
-        document: 'Contract text...',
-        timeframe: 'next 30 days',
-      };
-
-      const result = await obligationTrackTool.handler(input, createMockContext());
-
-      expect(result.isError).toBeUndefined();
-    });
-
-    it('should handle all obligation types', async () => {
-      const types = [
-        'payment', 'delivery', 'notification', 'approval', 'compliance',
-        'reporting', 'confidentiality', 'performance', 'insurance',
-        'renewal', 'termination',
-      ];
-
-      const input = {
-        document: 'Contract text...',
-        obligationTypes: types,
-      };
-
-      const result = await obligationTrackTool.handler(input, createMockContext());
-      expect(result.isError).toBeUndefined();
-    });
-
-    it('should reject missing document', async () => {
-      const input = {
-        party: 'Test Party',
-      };
-
-      const result = await obligationTrackTool.handler(input, createMockContext());
+    it('should reject a missing document', async () => {
+      const result = await obligationTrackTool.handler({ party: 'Test Party' } as never, createToolContext());
 
       expect(result.isError).toBe(true);
     });
   });
 
   describe('legal/playbook-match', () => {
-    it('should have correct tool definition', () => {
-      expect(playbookMatchTool.name).toBe('legal/playbook-match');
-      expect(playbookMatchTool.inputSchema.required).toContain('document');
-      expect(playbookMatchTool.inputSchema.required).toContain('playbook');
+    it('should default the strictness to moderate', () => {
+      const parsed = playbookMatchTool.inputSchema.safeParse({ document: CONTRACT, playbook: PLAYBOOK });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data).toMatchObject({ strictness: 'moderate' });
     });
 
-    it('should handle valid input', async () => {
-      const input = {
-        document: 'Contract to evaluate...',
-        playbook: '{"positions": [{"clause": "indemnification", "requirement": "mutual"}]}',
-        strictness: 'moderate',
-      };
-
-      const result = await playbookMatchTool.handler(input, createMockContext());
+    it('should match the document against a playbook', async () => {
+      const result = await toolsByName[4].run(createToolContext());
 
       expect(result.isError).toBeUndefined();
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.matchScore).toBeDefined();
-      expect(data.deviations).toBeDefined();
-      expect(data.recommendations).toBeDefined();
+      const data = payload(result);
+      expect(data.playbook).toMatchObject({ id: 'pb-1', name: 'Standard MSA' });
+      expect(Array.isArray(data.matches)).toBe(true);
+      expect(Array.isArray(data.redLineViolations)).toBe(true);
     });
 
-    it('should use default strictness', async () => {
-      const input = {
-        document: 'Contract...',
-        playbook: '{}',
-      };
-
-      const result = await playbookMatchTool.handler(input, createMockContext());
-
-      expect(result.isError).toBeUndefined();
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.strictness).toBe('moderate'); // default
-    });
-
-    it('should handle priority clauses', async () => {
-      const input = {
-        document: 'Contract...',
-        playbook: '{}',
-        prioritizeClauses: ['indemnification', 'liability'],
-      };
-
-      const result = await playbookMatchTool.handler(input, createMockContext());
-
-      expect(result.isError).toBeUndefined();
-    });
-
-    it('should handle all strictness levels', async () => {
-      const levels = ['strict', 'moderate', 'flexible'] as const;
-
-      for (const strictness of levels) {
-        const input = {
-          document: 'Contract...',
-          playbook: '{}',
-          strictness,
-        };
-
-        const result = await playbookMatchTool.handler(input, createMockContext());
+    it('should accept every strictness level', async () => {
+      for (const strictness of PlaybookStrictness.options) {
+        const result = await playbookMatchTool.handler({ document: CONTRACT, playbook: PLAYBOOK, strictness } as never, createToolContext());
         expect(result.isError).toBeUndefined();
       }
     });
 
-    it('should reject unauthorized access (playbook-match is partner only)', async () => {
-      const context = createMockContext({
-        userRoles: ['associate'], // No access to playbook-match
-      });
-
-      const input = {
-        document: 'Contract...',
-        playbook: '{}',
-      };
-
-      const result = await playbookMatchTool.handler(input, context);
-
-      expect(result.isError).toBe(true);
-    });
-
-    it('should reject playbook exceeding size limit', async () => {
-      const input = {
-        document: 'Contract...',
-        playbook: 'a'.repeat(1_000_001),
-      };
-
-      const result = await playbookMatchTool.handler(input, createMockContext());
+    it('should reject a playbook over the size limit', async () => {
+      const result = await playbookMatchTool.handler({ document: CONTRACT, playbook: 'a'.repeat(1_000_001) } as never, createToolContext());
 
       expect(result.isError).toBe(true);
     });
   });
 
   describe('Authorization & Role Permissions', () => {
-    it('should allow partner access to all tools', async () => {
-      const context = createMockContext({
-        userRoles: ['partner'],
-      });
+    const roles = Object.keys(RolePermissions) as UserRole[];
 
-      // All tools should be accessible
-      const tools = [
-        { tool: clauseExtractTool, input: { document: 'Contract...' } },
-        { tool: riskAssessTool, input: { document: 'Contract...', partyRole: 'buyer' } },
-        { tool: contractCompareTool, input: { baseDocument: 'Base...', compareDocument: 'Compare...' } },
-        { tool: obligationTrackTool, input: { document: 'Contract...' } },
-        { tool: playbookMatchTool, input: { document: 'Contract...', playbook: '{}' } },
-      ];
-
-      for (const { tool, input } of tools) {
-        const result = await tool.handler(input, context);
-        expect(result.isError).toBeUndefined();
+    it.each(roles)('should let %s use exactly the tools in its permission table', async (role) => {
+      for (const tool of toolsByName) {
+        const result = await tool.run(createToolContext({ userRoles: [role] }));
+        const allowed = RolePermissions[role].includes(tool.name);
+        expect({ role, tool: tool.name, denied: result.isError === true }).toEqual({ role, tool: tool.name, denied: !allowed });
       }
     });
 
-    it('should restrict paralegal access', async () => {
-      const context = createMockContext({
-        userRoles: ['paralegal'],
-      });
-
-      // Paralegal can access clause-extract and obligation-track
-      const r1 = await clauseExtractTool.handler({ document: 'Contract...' }, context);
-      expect(r1.isError).toBeUndefined();
-
-      const r2 = await obligationTrackTool.handler({ document: 'Contract...' }, context);
-      expect(r2.isError).toBeUndefined();
-
-      // Paralegal cannot access risk-assess
-      const r3 = await riskAssessTool.handler({ document: 'Contract...', partyRole: 'buyer' }, context);
-      expect(r3.isError).toBe(true);
+    it('should keep playbook-match for partners and contract managers', async () => {
+      expect((await toolsByName[4].run(createToolContext({ userRoles: ['partner'] }))).isError).toBeUndefined();
+      expect((await toolsByName[4].run(createToolContext({ userRoles: ['contract_manager'] }))).isError).toBeUndefined();
+      expect((await toolsByName[4].run(createToolContext({ userRoles: ['associate'] }))).isError).toBe(true);
     });
 
-    it('should deny client access to all tools', async () => {
-      const context = createMockContext({
-        userRoles: ['client'],
-      });
+    it('should restrict a paralegal to clause extraction and obligation tracking', async () => {
+      const context = createToolContext({ userRoles: ['paralegal'] });
 
-      const r1 = await clauseExtractTool.handler({ document: 'Contract...' }, context);
-      expect(r1.isError).toBe(true);
+      expect((await toolsByName[0].run(context)).isError).toBeUndefined();
+      expect((await toolsByName[3].run(context)).isError).toBeUndefined();
+      expect((await toolsByName[1].run(context)).isError).toBe(true);
     });
 
-    it('should allow access without roles (no RBAC)', async () => {
-      const context = createMockContext({
-        userRoles: undefined,
-      });
+    it('should grant a tool when any of several roles allows it', async () => {
+      const result = await toolsByName[4].run(createToolContext({ userRoles: ['paralegal', 'contract_manager'] }));
 
-      const result = await clauseExtractTool.handler({ document: 'Contract...' }, context);
       expect(result.isError).toBeUndefined();
     });
-  });
 
-  describe('Matter Isolation', () => {
-    it('should include matter context in audit logs', async () => {
-      const auditLogger = { log: vi.fn().mockResolvedValue(undefined) };
-      const context = createMockContext({
-        auditLogger,
-        matterContext: { matterId: 'matter-001', clientId: 'client-001' },
-      });
+    it('should deny with an error code and without running the tool', async () => {
+      const result = await toolsByName[0].run(createToolContext({ userRoles: ['client'] }));
 
-      await clauseExtractTool.handler({ document: 'Contract...' }, context);
+      expect(result.isError).toBe(true);
+      const data = payload(result);
+      expect(data.code).toBe(LegalErrorCodes.ROLE_ACCESS_DENIED);
+      expect(data.clauses).toBeUndefined();
+    });
 
-      expect(auditLogger.log).toHaveBeenCalledWith(
-        expect.objectContaining({
-          matterId: 'matter-001',
-        })
-      );
+    it('should deny an empty or unknown role list', async () => {
+      expect((await toolsByName[0].run(createToolContext({ userRoles: [] }))).isError).toBe(true);
+      expect((await toolsByName[0].run(createToolContext({ userRoles: ['admin', 'toString'] }))).isError).toBe(true);
+    });
+
+    it('should not check roles when none are supplied', async () => {
+      const result = await toolsByName[1].run(createToolContext());
+
+      expect(result.isError).toBeUndefined();
     });
   });
 
   describe('Audit Logging', () => {
-    it('should log successful operations', async () => {
-      const auditLogger = { log: vi.fn().mockResolvedValue(undefined) };
-      const context = createMockContext({ auditLogger });
+    it('should log a successful call with the granting role', async () => {
+      const { context, entries } = auditedContext({ userRoles: ['client', 'partner'] });
 
-      await clauseExtractTool.handler({ document: 'Contract...' }, context);
+      await toolsByName[0].run(context);
 
-      expect(auditLogger.log).toHaveBeenCalledWith(
-        expect.objectContaining({
-          toolName: 'clause-extract',
-          userId: 'test-user',
-          success: true,
-        })
-      );
+      expect(entries).toHaveLength(1);
+      expect(entries[0]).toMatchObject({
+        userId: 'user-1',
+        userRole: 'partner',
+        toolName: 'clause-extract',
+        operationType: 'analyze',
+        success: true,
+        resultSummary: 'completed',
+      });
+      expect(Number.isNaN(Date.parse(entries[0].timestamp))).toBe(false);
     });
 
-    it('should include document hash in audit', async () => {
-      const auditLogger = { log: vi.fn().mockResolvedValue(undefined) };
-      const context = createMockContext({ auditLogger });
+    it('should record the document hash, never the document text', async () => {
+      const { context, entries } = auditedContext();
 
-      await clauseExtractTool.handler({ document: 'Contract...' }, context);
+      await toolsByName[0].run(context);
 
-      expect(auditLogger.log).toHaveBeenCalledWith(
-        expect.objectContaining({
-          documentHash: expect.any(String),
-        })
-      );
+      expect(entries[0].documentHash).toBe(sha256(CONTRACT));
+      expect(JSON.stringify(entries[0])).not.toContain('Indemnification');
+    });
+
+    it('should hash both documents of a comparison', async () => {
+      const { context, entries } = auditedContext();
+      const compareDocument = CONTRACT.replace('thirty (30)', 'sixty (60)');
+
+      await toolsByName[2].run(context);
+
+      expect(entries[0]).toMatchObject({ toolName: 'contract-compare', operationType: 'compare' });
+      expect(entries[0].documentHash).toBe(`${sha256(CONTRACT)}:${sha256(compareDocument)}`);
+    });
+
+    it('should record the matter named in the input, else the caller\'s matter', async () => {
+      const { context, entries } = auditedContext({ matterContext: { matterId: 'matter-001', clientId: 'client-001' } });
+
+      await clauseExtractTool.handler({ document: CONTRACT, matterContext: { matterId: 'matter-123', clientId: 'client-456' } } as never, context);
+      await toolsByName[0].run(context);
+
+      expect(entries.map(e => e.matterId)).toEqual(['matter-123', 'matter-001']);
+    });
+
+    it('should log denied calls', async () => {
+      const { context, entries } = auditedContext({ userRoles: ['client'] });
+
+      await toolsByName[0].run(context);
+
+      expect(entries[0]).toMatchObject({ success: false, resultSummary: 'access denied', userRole: undefined });
+    });
+
+    it('should log failed calls', async () => {
+      const { context, entries } = auditedContext();
+
+      await riskAssessTool.handler({ document: CONTRACT } as never, context);
+
+      expect(entries[0]).toMatchObject({ toolName: 'risk-assess', success: false, resultSummary: 'failed' });
+    });
+
+    it('should withhold the result when the audit write fails', async () => {
+      const auditLogger = { log: vi.fn().mockRejectedValue(new Error('disk full')) };
+
+      const result = await toolsByName[0].run(createToolContext({ auditLogger }));
+
+      expect(result.isError).toBe(true);
+      expect(payload(result).error).toContain('Audit logging failed');
+      expect(result.content[0].text).not.toContain('Indemnification');
     });
   });
 
   describe('Error Handling', () => {
-    it('should handle validation errors gracefully', async () => {
-      const input = {
-        document: '', // Empty document
-      };
-
-      const result = await clauseExtractTool.handler(input, createMockContext());
+    it('should mark failures with isError and explain them', async () => {
+      const result = await riskAssessTool.handler({ document: CONTRACT, partyRole: 'nobody' } as never, createToolContext());
 
       expect(result.isError).toBe(true);
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.error).toBe(true);
-    });
-
-    it('should include error code in response', async () => {
-      const context = createMockContext({
-        userRoles: ['client'], // Unauthorized
-      });
-
-      const result = await clauseExtractTool.handler({ document: 'Contract...' }, context);
-
-      expect(result.isError).toBe(true);
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.code).toBeDefined();
-    });
-  });
-
-  describe('Performance', () => {
-    it('should include analysis time in results', async () => {
-      const input = {
-        document: 'Contract text for extraction...',
-      };
-
-      const result = await clauseExtractTool.handler(input, createMockContext());
-
-      expect(result.isError).toBeUndefined();
-      const data = JSON.parse(result.content[0].text!);
-      expect(data.extractionTime).toBeDefined();
-      expect(typeof data.extractionTime).toBe('number');
+      const data = payload(result);
+      expect(data.success).toBe(false);
+      expect(typeof data.error).toBe('string');
+      expect(typeof data.durationMs).toBe('number');
     });
   });
 });

@@ -375,7 +375,7 @@ describe('Legal Contracts Types', () => {
       const input = {
         document: 'Contract',
         playbook: '{}',
-        prioritizeClauses: ['indemnification', 'liability'],
+        prioritizeClauses: ['indemnification', 'limitation_of_liability'],
       };
 
       const result = PlaybookMatchInputSchema.safeParse(input);

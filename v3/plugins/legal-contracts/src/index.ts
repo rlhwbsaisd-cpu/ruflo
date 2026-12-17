@@ -35,6 +35,8 @@ export {
   createToolContext,
 } from './mcp-tools.js';
 export type { MCPTool, ToolContext, MCPToolResult } from './mcp-tools.js';
+export { withAccessControl } from './access-control.js';
+export type { AccessContext, LegalToolName } from './access-control.js';
 
 // Import for plugin creation
 import { legalContractsTools } from './mcp-tools.js';
@@ -46,6 +48,7 @@ import type {
   IDAGBridge,
 } from './types.js';
 import { DEFAULT_CONFIG } from './types.js';
+import type { AccessContext } from './access-control.js';
 
 /**
  * Plugin metadata
@@ -135,9 +138,9 @@ export class LegalContractsPlugin {
   }
 
   /**
-   * Get tool context for execution
+   * Get tool context for execution; `access` names the caller for role checks and audit
    */
-  getToolContext() {
+  getToolContext(access: AccessContext = {}) {
     if (!this.attentionBridge || !this.dagBridge) {
       throw new Error('Plugin not initialized');
     }
@@ -145,6 +148,7 @@ export class LegalContractsPlugin {
     const store = new Map<string, unknown>();
 
     return {
+      ...access,
       get: <T>(key: string) => store.get(key) as T | undefined,
       set: <T>(key: string, value: T) => { store.set(key, value); },
       bridges: {

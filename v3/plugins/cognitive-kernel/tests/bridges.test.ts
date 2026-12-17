@@ -101,7 +101,8 @@ describe('CognitiveBridge', () => {
 
       expect(retrieved).not.toBeNull();
       expect(retrieved?.id).toBe('item-1');
-      expect(retrieved?.salience).toBe(0.8);
+      // Retrieval is an access, which strengthens the item ('should update salience on access').
+      expect(retrieved?.salience).toBeGreaterThanOrEqual(0.8);
     });
 
     it('should return null for non-existent item', () => {
@@ -177,10 +178,12 @@ describe('CognitiveBridge', () => {
       };
 
       bridge.store(item);
-      bridge.decay(1000);  // 1 second
+      bridge.decay(1);  // one time step; a step of 1000 decays the item away entirely
 
-      const retrieved = bridge.retrieve('item-1');
-      expect(retrieved?.salience).toBeLessThan(0.8);
+      // search() reads without the salience boost that retrieve() gives on access.
+      const [decayed] = bridge.search(new Float32Array([0.1]), 1);
+      expect(decayed?.id).toBe('item-1');
+      expect(decayed?.salience).toBeLessThan(0.8);
     });
 
     it('should remove items below salience threshold', () => {

@@ -323,10 +323,12 @@ export class CognitiveBridge {
       },
 
       focus(ids: string[]): AttentionState {
+        // Attention can only rest on items held in working memory.
+        const held = ids.filter(id => workingMemory.has(id));
         attentionState = {
-          focus: ids,
-          breadth: 1 / Math.max(1, ids.length),
-          intensity: Math.min(1, 0.5 + ids.length * 0.1),
+          focus: held,
+          breadth: 1 / Math.max(1, held.length),
+          intensity: Math.min(1, 0.5 + held.length * 0.1),
           distractors: [],
         };
         return attentionState;

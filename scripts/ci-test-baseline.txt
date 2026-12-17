@@ -9,12 +9,3 @@ v3/@claude-flow/cli/__tests__/mcp-http-foreground-2984.test.ts
 v3/@claude-flow/cli/__tests__/mcp-http-protocol-tools-2990.test.ts
 v3/@claude-flow/plugin-iot-cognitum/__tests__/integration/sdk-client.test.ts
 v3/@claude-flow/plugins/examples/ruvector-plugins/ruvector-plugins.test.ts
-v3/plugins/code-intelligence/tests/mcp-tools.test.ts
-v3/plugins/code-intelligence/tests/types.test.ts
-v3/plugins/cognitive-kernel/tests/bridges.test.ts
-v3/plugins/cognitive-kernel/tests/mcp-tools.test.ts
-v3/plugins/financial-risk/tests/mcp-tools.test.ts
-v3/plugins/healthcare-clinical/tests/types.test.ts
-v3/plugins/legal-contracts/tests/mcp-tools.test.ts
-v3/plugins/legal-contracts/tests/types.test.ts
-v3/plugins/quantum-optimizer/tests/mcp-tools.test.ts

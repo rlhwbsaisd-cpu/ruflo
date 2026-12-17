@@ -576,10 +576,17 @@ describe('TopologyManager', () => {
       // pre-fix one-directional bug.
       const randomSpy = vi.spyOn(Math, 'random').mockReturnValue(0);
 
-      // Bypass the 5s rebalance throttle by actually waiting it out, same
-      // pattern as the 'should emit topology.rebalanced event' test above.
-      await new Promise(resolve => setTimeout(resolve, 5100));
-      await topology.rebalance();
+      // Get past the 5s rebalance throttle by moving the mocked clock rather
+      // than waiting it out: the throttle measures by Date, and the wall clock
+      // can step back during a real 5.1s wait (by ~150ms in a Docker/WSL
+      // container), which left rebalance() a throttled no-op and the workers
+      // without connections.
+      vi.setSystemTime(Date.now() + 5100);
+      try {
+        await topology.rebalance();
+      } finally {
+        vi.useRealTimers();
+      }
 
       randomSpy.mockRestore();
 
@@ -596,7 +603,7 @@ describe('TopologyManager', () => {
       // onto the target produces it).
       expect(agent2.connections).toContain('agent-6');
       expect(topology.isConnected('agent-2', 'agent-6')).toBe(true);
-    }, 10000);
+    });
 
     it('should prevent too frequent rebalancing', async () => {
       topology = createTopologyManager({

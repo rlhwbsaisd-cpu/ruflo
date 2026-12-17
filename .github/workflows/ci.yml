@@ -108,6 +108,29 @@ jobs:
           rm -rf node_modules/@claude-flow/cli-core/dist
           cp -r v3/@claude-flow/cli-core/dist node_modules/@claude-flow/cli-core/dist
 
+      - name: Build the CLI that the end-to-end tests start
+        # Close to 50 files in the run below start v3/@claude-flow/cli/bin/cli.js,
+        # which needs the compiled dist/. Nothing built it beforehand: the
+        # integration-docker "npm run build succeeds" test did, partway through
+        # the run, so those files passed only because vitest scheduled them
+        # after it, and that build wrote dist/ while other files could be
+        # starting the CLI. Building here, with the project references the CLI
+        # needs (shared, swarm), gives the whole run a dist/ from the start,
+        # and that test's own build then finds nothing to re-emit.
+        # The root install lacks some of the CLI's own dependencies
+        # (nostr-tools), which tsc reports as TS2307 while it still emits.
+        # v3-ci.yml's typecheck job builds the CLI with its full pnpm install
+        # and gates its types; any other error fails here.
+        run: |
+          log="${RUNNER_TEMP:-/tmp}/tsc-cli-build.log"
+          node_modules/.bin/tsc -b v3/@claude-flow/cli > "$log" 2>&1 || true
+          cat "$log"
+          if grep -E "error TS" "$log" | grep -vq "error TS2307"; then
+            echo "::error::building the CLI failed with errors other than a module the root install lacks"
+            exit 1
+          fi
+          test -f v3/@claude-flow/cli/dist/src/index.js
+
       - name: Run all tests
         # #3030: the historical suite has known debt, but new failing files
         # are release-blocking. The committed file-level baseline may only

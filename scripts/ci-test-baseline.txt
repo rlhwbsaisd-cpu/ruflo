@@ -2,4 +2,3 @@
 # Source: origin/main 45e65b5dae5d2c312e70cd5ba90df0701ea05c28
 # Evidence: GitHub Actions run 31859043593 (116 failing test files).
 # Remove entries when fixed. Never add entries to make a regression green.
-ruflo/src/ruvocal/src/lib/components/chat/MarkdownRenderer.svelte.test.ts

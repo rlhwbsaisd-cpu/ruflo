@@ -3,8 +3,8 @@ name: ruvocal
 # the root vitest run skips its tests (scripts/ci-test-excluded.txt). This job is their gate: it runs the
 # spec files that pass, by name. They need no network but for isURLLocal, which resolves real hostnames:
 # scripts/setups/vitest-setup-server.ts answers the model list $lib/server/models fetches when it
-# loads. The one left in scripts/ci-test-baseline.txt is MarkdownRenderer.svelte.test.ts, in the
-# browser project, which only runs with VITEST_BROWSER=true.
+# loads. MarkdownRenderer.svelte.test.ts is in the browser project, which only exists with
+# VITEST_BROWSER=true: the last two steps install Playwright's Chromium and run it there.
 on:
   pull_request:
     paths:
@@ -65,3 +65,10 @@ jobs:
           src/lib/utils/tree/treeHelpers.spec.ts
           src/lib/wasm/tests/wasm-capabilities.test.ts
           src/routes/login/callback/updateUser.spec.ts
+      - name: Install Playwright's Chromium and its system libraries
+        run: npx playwright install --with-deps chromium
+      - name: Run the browser test (Svelte components in Chromium)
+        # Keep this list in step with the ruvocal section of scripts/ci-test-excluded.txt as well.
+        env:
+          VITEST_BROWSER: 'true'
+        run: npx vitest run --project client src/lib/components/chat/MarkdownRenderer.svelte.test.ts

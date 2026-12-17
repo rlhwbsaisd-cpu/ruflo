@@ -150,6 +150,10 @@ v3/__tests__/appliance/rvfa-builder.test.ts
 v3/__tests__/appliance/rvfa-distribution.test.ts
 v3/__tests__/appliance/rvfa-format.test.ts
 v3/__tests__/appliance/rvfa-signing.test.ts
+# guidance suites that import @claude-flow/hooks, which only guidance's own vitest config resolves (to ../hooks/src): the root run cannot
+# load them. Gated by the guidance-tests job in .github/workflows/v3-ci.yml, which runs every guidance suite with that config.
+v3/@claude-flow/guidance/tests/hooks.test.ts
+v3/@claude-flow/guidance/tests/integration.test.ts
 # node:test suites no plugin smoke or plugin workflow runs, gated by the node:test step of the test job in .github/workflows/ci.yml.
 plugins/ruflo-core/scripts/escape-cmd-arg.test.cjs
 plugins/ruflo-core/scripts/mcp-launch.test.cjs

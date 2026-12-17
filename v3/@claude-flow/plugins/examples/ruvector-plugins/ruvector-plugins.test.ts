@@ -5,6 +5,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
+import { HookEvent } from '../../src/index.js';
 import type {
   ReasoningTrajectory,
   ReasoningStep,
@@ -347,172 +348,102 @@ describe('Plugin Integration Types', () => {
   });
 });
 
-// Plugin metadata tests
-describe('Plugin Metadata', () => {
-  it('reasoningBankPlugin should have correct metadata', async () => {
-    const { reasoningBankPlugin } = await import('./index.js');
-    const metadata = reasoningBankPlugin.metadata;
+// The plugins as the PluginBuilder SDK builds them: metadata (name, version, tags),
+// registerMCPTools() and registerHooks().
+type PluginName =
+  | 'reasoningBankPlugin'
+  | 'semanticCodeSearchPlugin'
+  | 'sonaLearningPlugin'
+  | 'intentRouterPlugin'
+  | 'mcpToolOptimizerPlugin'
+  | 'hookPatternLibraryPlugin';
 
-    expect(metadata.id).toBe('ruvector-reasoning-bank');
-    expect(metadata.name).toBe('RuVector Reasoning Bank');
-    expect(metadata.version).toBeDefined();
-    expect(metadata.capabilities).toContain('vector-search');
-    expect(metadata.capabilities).toContain('learning');
+interface PluginExpectations {
+  plugin: PluginName;
+  name: string;
+  tags: string[];
+  tools: string[];
+  hooks: HookEvent[];
+}
+
+const plugins: PluginExpectations[] = [
+  {
+    plugin: 'reasoningBankPlugin',
+    name: 'reasoning-bank',
+    tags: ['reasoning', 'learning'],
+    tools: ['reasoning-store', 'reasoning-retrieve', 'reasoning-judge', 'reasoning-distill', 'reasoning-stats'],
+    hooks: [HookEvent.PostTaskComplete],
+  },
+  {
+    plugin: 'semanticCodeSearchPlugin',
+    name: 'semantic-code-search',
+    tags: ['search', 'code'],
+    tools: ['code-index', 'code-search', 'code-similar', 'code-stats'],
+    hooks: [HookEvent.PostFileWrite],
+  },
+  {
+    plugin: 'sonaLearningPlugin',
+    name: 'sona-learning',
+    tags: ['learning', 'adaptation'],
+    tools: ['sona-learn', 'sona-retrieve', 'sona-feedback', 'sona-stats'],
+    hooks: [HookEvent.PostTaskComplete],
+  },
+  {
+    plugin: 'intentRouterPlugin',
+    name: 'intent-router',
+    tags: ['routing'],
+    tools: ['intent-route', 'intent-register', 'intent-stats'],
+    hooks: [HookEvent.PreTaskExecute],
+  },
+  {
+    plugin: 'mcpToolOptimizerPlugin',
+    name: 'mcp-tool-optimizer',
+    tags: ['optimization'],
+    tools: ['tool-optimize', 'tool-suggest-next', 'tool-stats'],
+    hooks: [HookEvent.PostToolUse, HookEvent.PostTaskComplete],
+  },
+  {
+    plugin: 'hookPatternLibraryPlugin',
+    name: 'hook-pattern-library',
+    tags: ['hooks', 'patterns'],
+    tools: ['hook-recommend', 'hook-record', 'hook-stats'],
+    hooks: [HookEvent.PostToolUse],
+  },
+];
+
+async function load(plugin: PluginName) {
+  const exports = await import('./index.js');
+  return exports[plugin];
+}
+
+describe.each(plugins)('$plugin', ({ plugin, name, tags, tools, hooks }) => {
+  it('should have its metadata', async () => {
+    const { metadata } = await load(plugin);
+
+    expect(metadata.name).toBe(name);
+    expect(metadata.version).toMatch(/^\d+\.\d+\.\d+/);
+    expect(metadata.description).toBeTruthy();
+    expect(metadata.tags).toEqual(expect.arrayContaining(['ruvector', ...tags]));
   });
 
-  it('semanticCodeSearchPlugin should have correct metadata', async () => {
-    const { semanticCodeSearchPlugin } = await import('./index.js');
-    const metadata = semanticCodeSearchPlugin.metadata;
+  it('should define its MCP tools, each with a schema and a handler', async () => {
+    const definitions = (await load(plugin)).registerMCPTools?.() ?? [];
 
-    expect(metadata.id).toBe('ruvector-semantic-code-search');
-    expect(metadata.name).toBe('RuVector Semantic Code Search');
-    expect(metadata.capabilities).toContain('code-search');
+    expect(definitions.map((tool) => tool.name)).toEqual(tools);
+    for (const tool of definitions) {
+      expect(tool.inputSchema.type).toBe('object');
+      expect(typeof tool.handler).toBe('function');
+    }
   });
 
-  it('sonaLearningPlugin should have correct metadata', async () => {
-    const { sonaLearningPlugin } = await import('./index.js');
-    const metadata = sonaLearningPlugin.metadata;
+  it('should define its hooks, each on an event HookEvent defines', async () => {
+    const definitions = (await load(plugin)).registerHooks?.() ?? [];
+    const known = new Set<string>(Object.values(HookEvent));
 
-    expect(metadata.id).toBe('ruvector-sona-learning');
-    expect(metadata.name).toBe('RuVector SONA Learning');
-    expect(metadata.capabilities).toContain('learning');
-    expect(metadata.capabilities).toContain('adaptation');
-  });
-
-  it('intentRouterPlugin should have correct metadata', async () => {
-    const { intentRouterPlugin } = await import('./index.js');
-    const metadata = intentRouterPlugin.metadata;
-
-    expect(metadata.id).toBe('ruvector-intent-router');
-    expect(metadata.name).toBe('RuVector Intent Router');
-    expect(metadata.capabilities).toContain('routing');
-  });
-
-  it('mcpToolOptimizerPlugin should have correct metadata', async () => {
-    const { mcpToolOptimizerPlugin } = await import('./index.js');
-    const metadata = mcpToolOptimizerPlugin.metadata;
-
-    expect(metadata.id).toBe('ruvector-mcp-tool-optimizer');
-    expect(metadata.name).toBe('RuVector MCP Tool Optimizer');
-    expect(metadata.capabilities).toContain('optimization');
-  });
-
-  it('hookPatternLibraryPlugin should have correct metadata', async () => {
-    const { hookPatternLibraryPlugin } = await import('./index.js');
-    const metadata = hookPatternLibraryPlugin.metadata;
-
-    expect(metadata.id).toBe('ruvector-hook-pattern-library');
-    expect(metadata.name).toBe('RuVector Hook Pattern Library');
-    expect(metadata.capabilities).toContain('hooks');
-    expect(metadata.capabilities).toContain('patterns');
-  });
-});
-
-// MCP Tool definitions tests
-describe('MCP Tool Definitions', () => {
-  it('reasoningBankPlugin should define expected tools', async () => {
-    const { reasoningBankPlugin } = await import('./index.js');
-    const tools = reasoningBankPlugin.tools || [];
-    const toolNames = tools.map((t) => t.name);
-
-    expect(toolNames).toContain('reasoning-store');
-    expect(toolNames).toContain('reasoning-retrieve');
-    expect(toolNames).toContain('reasoning-judge');
-    expect(toolNames).toContain('reasoning-distill');
-    expect(toolNames).toContain('reasoning-stats');
-  });
-
-  it('semanticCodeSearchPlugin should define expected tools', async () => {
-    const { semanticCodeSearchPlugin } = await import('./index.js');
-    const tools = semanticCodeSearchPlugin.tools || [];
-    const toolNames = tools.map((t) => t.name);
-
-    expect(toolNames).toContain('code-index');
-    expect(toolNames).toContain('code-search');
-    expect(toolNames).toContain('code-similar');
-    expect(toolNames).toContain('code-stats');
-  });
-
-  it('sonaLearningPlugin should define expected tools', async () => {
-    const { sonaLearningPlugin } = await import('./index.js');
-    const tools = sonaLearningPlugin.tools || [];
-    const toolNames = tools.map((t) => t.name);
-
-    expect(toolNames).toContain('sona-learn');
-    expect(toolNames).toContain('sona-retrieve');
-    expect(toolNames).toContain('sona-feedback');
-    expect(toolNames).toContain('sona-stats');
-  });
-
-  it('intentRouterPlugin should define expected tools', async () => {
-    const { intentRouterPlugin } = await import('./index.js');
-    const tools = intentRouterPlugin.tools || [];
-    const toolNames = tools.map((t) => t.name);
-
-    expect(toolNames).toContain('intent-route');
-    expect(toolNames).toContain('intent-register');
-    expect(toolNames).toContain('intent-stats');
-  });
-
-  it('mcpToolOptimizerPlugin should define expected tools', async () => {
-    const { mcpToolOptimizerPlugin } = await import('./index.js');
-    const tools = mcpToolOptimizerPlugin.tools || [];
-    const toolNames = tools.map((t) => t.name);
-
-    expect(toolNames).toContain('tool-optimize');
-    expect(toolNames).toContain('tool-suggest-next');
-    expect(toolNames).toContain('tool-stats');
-  });
-
-  it('hookPatternLibraryPlugin should define expected tools', async () => {
-    const { hookPatternLibraryPlugin } = await import('./index.js');
-    const tools = hookPatternLibraryPlugin.tools || [];
-    const toolNames = tools.map((t) => t.name);
-
-    expect(toolNames).toContain('hook-recommend');
-    expect(toolNames).toContain('hook-record');
-    expect(toolNames).toContain('hook-stats');
-  });
-});
-
-// Hook definitions tests
-describe('Hook Definitions', () => {
-  it('reasoningBankPlugin should define learning hooks', async () => {
-    const { reasoningBankPlugin } = await import('./index.js');
-    const hooks = reasoningBankPlugin.hooks || [];
-
-    expect(hooks.length).toBeGreaterThan(0);
-    const hookEvents = hooks.map((h) => h.event);
-    expect(hookEvents).toContain('PostTaskComplete');
-  });
-
-  it('intentRouterPlugin should define routing hooks', async () => {
-    const { intentRouterPlugin } = await import('./index.js');
-    const hooks = intentRouterPlugin.hooks || [];
-
-    expect(hooks.length).toBeGreaterThan(0);
-    const hookEvents = hooks.map((h) => h.event);
-    expect(hookEvents).toContain('PreTaskExecute');
-  });
-
-  it('mcpToolOptimizerPlugin should define optimization hooks', async () => {
-    const { mcpToolOptimizerPlugin } = await import('./index.js');
-    const hooks = mcpToolOptimizerPlugin.hooks || [];
-
-    expect(hooks.length).toBeGreaterThan(0);
-    const hookEvents = hooks.map((h) => h.event);
-    expect(hookEvents).toContain('PostToolCall');
-    expect(hookEvents).toContain('PostTaskComplete');
-  });
-
-  it('hookPatternLibraryPlugin should define file operation hooks', async () => {
-    const { hookPatternLibraryPlugin } = await import('./index.js');
-    const hooks = hookPatternLibraryPlugin.hooks || [];
-
-    expect(hooks.length).toBeGreaterThan(0);
-    const hookEvents = hooks.map((h) => h.event);
-    expect(hookEvents).toContain('PreFileWrite');
-    expect(hookEvents).toContain('PostFileWrite');
-    expect(hookEvents).toContain('PreCommand');
+    expect(definitions.map((hook) => hook.event)).toEqual(hooks);
+    for (const hook of definitions) {
+      expect(known.has(hook.event)).toBe(true);
+      expect(typeof hook.handler).toBe('function');
+    }
   });
 });

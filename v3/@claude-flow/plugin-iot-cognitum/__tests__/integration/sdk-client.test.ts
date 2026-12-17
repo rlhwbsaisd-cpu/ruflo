@@ -1,26 +1,13 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
-import { SeedClient, type SeedClientOptions, AuthError } from '@cognitum-one/sdk/seed';
+// Types only: the SDK itself is imported in beforeAll, which runs only when a device is
+// configured, so the file still loads (and skips) where @cognitum-one/sdk is not installed,
+// such as the root install that scripts/ci-test-ratchet.mjs runs in.
+import type { SeedClient, SeedClientOptions } from '@cognitum-one/sdk/seed';
 
 const SEED_ENDPOINT = process.env.SEED_ENDPOINT ?? 'http://169.254.42.1';
 const SEED_TOKEN = process.env.SEED_PAIRING_TOKEN;
 let client: SeedClient;
-
-beforeAll(() => {
-  const opts: SeedClientOptions = {
-    endpoints: SEED_ENDPOINT,
-    tls: { insecure: true },
-    timeouts: { connect: 5_000, read: 10_000, total: 30_000 },
-    retries: 2,
-  };
-  if (SEED_TOKEN) {
-    opts.auth = { pairingToken: SEED_TOKEN };
-  }
-  client = new SeedClient(opts);
-});
-
-afterAll(() => {
-  client.close();
-});
+let AuthError: typeof import('@cognitum-one/sdk/seed').AuthError;
 
 // Skip when no Cognitum Seed device is reachable (no SEED_ENDPOINT or
 // SEED_PAIRING_TOKEN configured). These are integration tests against
@@ -29,6 +16,25 @@ afterAll(() => {
 const __SEED_ENABLED = !!process.env.SEED_PAIRING_TOKEN && !!process.env.SEED_ENDPOINT;
 
 describe.skipIf(!__SEED_ENABLED).sequential('SeedClient against real device', () => {
+  beforeAll(async () => {
+    const sdk = await import('@cognitum-one/sdk/seed');
+    AuthError = sdk.AuthError;
+    const opts: SeedClientOptions = {
+      endpoints: SEED_ENDPOINT,
+      tls: { insecure: true },
+      timeouts: { connect: 5_000, read: 10_000, total: 30_000 },
+      retries: 2,
+    };
+    if (SEED_TOKEN) {
+      opts.auth = { pairingToken: SEED_TOKEN };
+    }
+    client = new sdk.SeedClient(opts);
+  });
+
+  afterAll(() => {
+    client?.close();
+  });
+
   it('client.status() returns device info', async () => {
     const s = await client.status();
     expect(s.device_id).toBe('ecaf97dd-fc90-4b0e-b0e7-e9f896b9fbb6');

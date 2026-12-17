@@ -15,6 +15,9 @@ import { interpretNpmAudit } from '../src/commands/security.js';
 import { getSecurityStatus } from '../src/funnel/local-signals.js';
 
 const CLI_BIN = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
+// RUFLO_DAEMON_AUTOSTART=0: otherwise each CLI call auto-starts a detached daemon in its
+// project (the temp dir, or the repo the tests run from) that outlives the test.
+const CLI_ENV = { ...process.env, RUFLO_DAEMON_AUTOSTART: '0' };
 const ENOLOCK = JSON.stringify({ error: { code: 'ENOLOCK', summary: 'This command requires an existing lockfile.' } });
 
 describe('interpretNpmAudit', () => {
@@ -50,7 +53,7 @@ describe('security scan / cve on a lockfile-less (pnpm) project', () => {
   afterEach(() => rmSync(dir, { recursive: true, force: true }));
 
   it('scan --type deps exits non-zero, says the scan did not run, and persists an incomplete record', () => {
-    const res = spawnSync(process.execPath, [CLI_BIN, 'security', 'scan', '--target', dir, '--depth', 'quick', '--type', 'deps'], { encoding: 'utf-8', timeout: 60_000 });
+    const res = spawnSync(process.execPath, [CLI_BIN, 'security', 'scan', '--target', dir, '--depth', 'quick', '--type', 'deps'], { encoding: 'utf-8', env: CLI_ENV, timeout: 60_000 });
     const out = `${res.stdout}${res.stderr}`;
     expect(res.status).not.toBe(0);
     expect(out).toContain('Dependency scan skipped');
@@ -63,14 +66,14 @@ describe('security scan / cve on a lockfile-less (pnpm) project', () => {
 
   it('an explicit dependency scan without package.json is incomplete, not CLEAN', () => {
     unlinkSync(join(dir, 'package.json'));
-    const res = spawnSync(process.execPath, [CLI_BIN, 'security', 'scan', '--target', dir, '--depth', 'quick', '--type', 'deps'], { encoding: 'utf-8', timeout: 60_000 });
+    const res = spawnSync(process.execPath, [CLI_BIN, 'security', 'scan', '--target', dir, '--depth', 'quick', '--type', 'deps'], { encoding: 'utf-8', env: CLI_ENV, timeout: 60_000 });
     expect(res.status).toBe(2);
     expect(`${res.stdout}${res.stderr}`).toContain('Dependency scan skipped');
     expect(getSecurityStatus(dir).status).toBe('PENDING');
   });
 
   it('cve --list exits non-zero instead of printing "No known vulnerabilities"', () => {
-    const res = spawnSync(process.execPath, [CLI_BIN, 'security', 'cve', '--list'], { cwd: dir, encoding: 'utf-8', timeout: 60_000 });
+    const res = spawnSync(process.execPath, [CLI_BIN, 'security', 'cve', '--list'], { cwd: dir, encoding: 'utf-8', env: CLI_ENV, timeout: 60_000 });
     const out = `${res.stdout}${res.stderr}`;
     expect(res.status).not.toBe(0);
     expect(out).not.toContain('No known vulnerabilities');

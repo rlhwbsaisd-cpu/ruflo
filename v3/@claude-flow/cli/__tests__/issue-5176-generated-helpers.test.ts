@@ -50,7 +50,9 @@ function run(file: string, args: string[], opts: { cwd: string; input?: string; 
   return spawnSync(process.execPath, [file, ...args], {
     cwd: opts.cwd, input: opts.input ?? '', encoding: 'utf8', timeout: 15_000,
     env: {
-      PATH: process.env.PATH ?? '', HOME: opts.cwd, CI: '1', RUFLO_MODS_OWNS: '',
+      // RUFLO_DAEMON_AUTOSTART=0: a helper that calls the CLI (statusline runs `hooks statusline`)
+      // would otherwise auto-start a detached daemon in the project, which outlives the test.
+      PATH: process.env.PATH ?? '', HOME: opts.cwd, CI: '1', RUFLO_MODS_OWNS: '', RUFLO_DAEMON_AUTOSTART: '0',
       CLAUDE_PROJECT_DIR: opts.cwd, ...opts.env,
     },
   });

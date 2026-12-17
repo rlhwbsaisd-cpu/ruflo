@@ -20,12 +20,15 @@ import { join } from 'node:path';
 import { randomBytes } from 'node:crypto';
 
 const CLI = join(__dirname, '..', 'bin', 'cli.js');
+// RUFLO_DAEMON_AUTOSTART=0: otherwise each CLI call auto-starts a detached daemon in its
+// project (the temp dir, or the repo the tests run from) that outlives the test.
+const CLI_ENV = { ...process.env, RUFLO_DAEMON_AUTOSTART: '0' };
 
 function run(args: string[], cwd: string, env: NodeJS.ProcessEnv = {}): { stdout: string; exit: number } {
   try {
     const stdout = execFileSync('node', [CLI, ...args], {
       cwd, encoding: 'utf-8', stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...env },
+      env: { ...CLI_ENV, ...env },
     });
     return { stdout, exit: 0 };
   } catch (err) {

@@ -22,6 +22,9 @@ import { tmpdir } from 'os';
 import { fileURLToPath } from 'url';
 
 const CLI_BIN = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
+// RUFLO_DAEMON_AUTOSTART=0: otherwise each CLI call auto-starts a detached daemon in its
+// project (the temp dir, or the repo the tests run from) that outlives the test.
+const CLI_ENV = { ...process.env, RUFLO_DAEMON_AUTOSTART: '0' };
 
 let scanTarget: string;
 
@@ -53,7 +56,7 @@ describe('#2931 security scan catches shorter/embedded Stripe-shaped secrets', (
       execFileSync(
         process.execPath,
         [CLI_BIN, 'security', 'scan', '--target', scanTarget, '--depth', 'standard', '--type', 'code'],
-        { encoding: 'utf-8', timeout: 30_000 },
+        { encoding: 'utf-8', env: CLI_ENV, timeout: 30_000 },
       );
     } catch { /* non-zero exit expected when secrets are found */ }
 

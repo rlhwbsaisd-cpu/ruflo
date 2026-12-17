@@ -27,7 +27,9 @@ function runCli(args: string[], projectDir: string): Promise<CliRun> {
     execFile(
       process.execPath,
       [CLI, ...args],
-      { cwd: projectDir, env: { ...process.env, CLAUDE_FLOW_CWD: projectDir }, timeout: 120_000 },
+      // RUFLO_DAEMON_AUTOSTART=0: otherwise the first store auto-starts a detached
+      // daemon in projectDir, which outlives the test and writes there while it is removed.
+      { cwd: projectDir, env: { ...process.env, CLAUDE_FLOW_CWD: projectDir, RUFLO_DAEMON_AUTOSTART: '0' }, timeout: 120_000 },
       (error, stdout, stderr) => {
         const code = error && typeof error.code === 'number' ? error.code : error ? 1 : 0;
         resolve({ code, stdout: String(stdout), stderr: String(stderr) });

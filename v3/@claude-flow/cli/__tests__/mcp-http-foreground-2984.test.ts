@@ -27,6 +27,9 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const CLI = path.resolve(HERE, '..', 'bin', 'cli.js');
+// RUFLO_DAEMON_AUTOSTART=0: otherwise each CLI call auto-starts a detached daemon in its
+// project (the temp dir, or the repo the tests run from) that outlives the test.
+const CLI_ENV = { ...process.env, RUFLO_DAEMON_AUTOSTART: '0' };
 const CLI_BUILT = fs.existsSync(CLI);
 
 let child: ChildProcessWithoutNullStreams | undefined;
@@ -74,7 +77,7 @@ describe.skipIf(!CLI_BUILT)('mcp start -t http stays running (#2984, end-to-end)
     const host = '127.0.0.1';
 
     child = spawn('node', [CLI, 'mcp', 'start', '-t', 'http', '--port', String(port), '--host', host], {
-      env: { ...process.env, RUFLO_MCP_ALLOW_UNAUTHENTICATED_HTTP: '1' },
+      env: { ...CLI_ENV, RUFLO_MCP_ALLOW_UNAUTHENTICATED_HTTP: '1' },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
 

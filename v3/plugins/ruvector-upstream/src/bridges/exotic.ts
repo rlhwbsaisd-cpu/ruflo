@@ -7,6 +7,8 @@
 
 import type { WasmBridge, WasmModuleStatus, ExoticConfig } from '../types.js';
 import { ExoticConfigSchema } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * Optimization problem definition
@@ -62,6 +64,16 @@ interface ExoticModule {
   ): number;
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const EXOTIC_MODULE_METHODS: ModuleMethods<ExoticModule> = {
+  qaoa: true,
+  vqe: true,
+  quantumAnnealing: true,
+  groverSearch: true,
+  tensorContract: true,
+  amplitudeEstimation: true,
+};
+
 /**
  * Quantum-Inspired Optimization Bridge implementation
  */
@@ -90,11 +102,7 @@ export class ExoticBridge implements WasmBridge<ExoticModule> {
     try {
       const wasmModule = await import('@ruvector/exotic-wasm' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as ExoticModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<ExoticModule>(wasmModule, EXOTIC_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

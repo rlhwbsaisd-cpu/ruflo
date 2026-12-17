@@ -7,6 +7,8 @@
 
 import type { WasmBridge, WasmModuleStatus, CognitiveConfig } from '../types.js';
 import { CognitiveConfigSchema } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * Cognitive item in working memory
@@ -68,6 +70,24 @@ interface CognitiveModule {
   adapt(performance: number): void;
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const COGNITIVE_MODULE_METHODS: ModuleMethods<CognitiveModule> = {
+  store: true,
+  retrieve: true,
+  search: true,
+  decay: true,
+  consolidate: true,
+  focus: true,
+  broaden: true,
+  narrow: true,
+  getAttentionState: true,
+  assess: true,
+  monitor: true,
+  regulate: true,
+  scaffold: true,
+  adapt: true,
+};
+
 /**
  * Cognitive Kernel Bridge implementation
  */
@@ -96,11 +116,7 @@ export class CognitiveBridge implements WasmBridge<CognitiveModule> {
     try {
       const wasmModule = await import('@ruvector/cognitum-gate-kernel' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as CognitiveModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<CognitiveModule>(wasmModule, COGNITIVE_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

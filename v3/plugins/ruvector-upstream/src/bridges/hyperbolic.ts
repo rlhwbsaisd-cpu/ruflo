@@ -7,6 +7,8 @@
 
 import type { WasmBridge, WasmModuleStatus, HyperbolicConfig } from '../types.js';
 import { HyperbolicConfigSchema } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * Hyperbolic point
@@ -41,6 +43,20 @@ interface HyperbolicModule {
   search(query: HyperbolicPoint, k: number): Array<{ id: string; distance: number }>;
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const HYPERBOLIC_MODULE_METHODS: ModuleMethods<HyperbolicModule> = {
+  embed: true,
+  project: true,
+  distance: true,
+  similarity: true,
+  midpoint: true,
+  geodesic: true,
+  isAncestor: true,
+  hierarchyDepth: true,
+  addToIndex: true,
+  search: true,
+};
+
 /**
  * Hyperbolic Embeddings Bridge implementation
  */
@@ -69,11 +85,7 @@ export class HyperbolicBridge implements WasmBridge<HyperbolicModule> {
     try {
       const wasmModule = await import('@ruvector/hyperbolic-hnsw-wasm' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as HyperbolicModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<HyperbolicModule>(wasmModule, HYPERBOLIC_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

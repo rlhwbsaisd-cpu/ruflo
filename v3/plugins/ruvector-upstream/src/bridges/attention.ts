@@ -7,6 +7,8 @@
 
 import type { WasmBridge, WasmModuleStatus, AttentionConfig } from '../types.js';
 import { AttentionConfigSchema } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * Attention WASM module interface
@@ -31,6 +33,13 @@ interface AttentionModule {
     config: AttentionConfig
   ): Float32Array;
 }
+
+/** Every method above: a loaded package is used only when it provides them all. */
+const ATTENTION_MODULE_METHODS: ModuleMethods<AttentionModule> = {
+  flashAttention: true,
+  multiHeadAttention: true,
+  selfAttention: true,
+};
 
 /**
  * Flash Attention Bridge implementation
@@ -60,11 +69,7 @@ export class AttentionBridge implements WasmBridge<AttentionModule> {
     try {
       const wasmModule = await import('@ruvector/attention-wasm' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as AttentionModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<AttentionModule>(wasmModule, ATTENTION_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

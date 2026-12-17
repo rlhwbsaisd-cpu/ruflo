@@ -7,6 +7,8 @@
 
 import type { WasmBridge, WasmModuleStatus, LearningConfig } from '../types.js';
 import { LearningConfigSchema } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * Learning experience tuple
@@ -49,6 +51,18 @@ interface LearningModule {
   sequencePredict(states: Float32Array[], actions: number[], rewards: number[], targetReturn: number): number;
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const LEARNING_MODULE_METHODS: ModuleMethods<LearningModule> = {
+  train: true,
+  predict: true,
+  evaluate: true,
+  getPolicy: true,
+  setPolicy: true,
+  addExperience: true,
+  sampleBatch: true,
+  sequencePredict: true,
+};
+
 /**
  * Reinforcement Learning Bridge implementation
  */
@@ -77,11 +91,7 @@ export class LearningBridge implements WasmBridge<LearningModule> {
     try {
       const wasmModule = await import('@ruvector/learning-wasm' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as LearningModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<LearningModule>(wasmModule, LEARNING_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

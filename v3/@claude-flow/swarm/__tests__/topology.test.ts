@@ -765,6 +765,6 @@ describe('TopologyManager', () => {
 
       // Event might not emit if no rebalancing needed
       expect(eventEmitted).toBeDefined();
-    });
+    }, 10000); // waits 6.1 s: over vitest's 5 s default, which the root CI ratchet uses
   });
 });

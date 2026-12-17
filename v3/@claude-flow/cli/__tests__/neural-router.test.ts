@@ -953,12 +953,22 @@ describe('ModelRouter integration (ADR-148)', () => {
     __resetTaskEmbedderForTests();
     const batch = await embedTaskWithCacheBatch(tasks);
     expect(batch.length).toBe(3);
-    // Batch results should equal single-call results
+    // Each batch row must be its own task's embedding. Not bit-equal: the pipeline loads a quantized
+    // model, whose activation quantization is scaled over the whole input tensor, so a row depends on
+    // the rest of the batch. Measured with @xenova/transformers 2.17.2 (Linux): a row scores cosine
+    // 0.985-0.990 against its own single call and at most 0.863 against another task's (a batch of
+    // one is bit-equal). Nearest-own-row also catches rows sliced out of order.
+    const cosine = (a: number[], b: number[]) => {
+      let dot = 0, na = 0, nb = 0;
+      for (let k = 0; k < a.length; k++) { dot += a[k] * b[k]; na += a[k] * a[k]; nb += b[k] * b[k]; }
+      return dot / Math.sqrt(na * nb);
+    };
     for (let i = 0; i < 3; i++) {
       expect(batch[i]).toBeDefined();
       expect(batch[i]!.length).toBe(single[i]!.length);
-      // Float comparison — same input via the same pipeline should be deterministic
-      expect(batch[i]!.slice(0, 4)).toEqual(single[i]!.slice(0, 4));
+      const scores = single.map(s => cosine(batch[i]!, s!));
+      expect(scores[i]).toBeGreaterThan(0.95);
+      expect(scores.indexOf(Math.max(...scores))).toBe(i);
     }
     // Counters reflect 3 misses (cold), 0 hits
     const s = embedderStats();

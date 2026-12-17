@@ -342,7 +342,8 @@ describe('Byzantine Consensus', () => {
       // Check if we need more votes
       const result = await byzantine.awaitConsensus(proposal.id);
       expect(result.proposalId).toBe(proposal.id);
-    });
+    }, 10000); // one vote is short of quorum, so this waits out the 5 s timeoutMs: over vitest's 5 s
+    // default, which the root CI ratchet uses
   });
 });
 

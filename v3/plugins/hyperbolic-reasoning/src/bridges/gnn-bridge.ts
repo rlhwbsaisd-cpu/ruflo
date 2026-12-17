@@ -13,6 +13,8 @@ import type {
   EntailmentRelation,
   EntailmentGraph,
 } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * WASM module status
@@ -117,6 +119,15 @@ interface GnnWasmModule {
   memory: WebAssembly.Memory;
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const GNN_WASM_MODULE_METHODS: ModuleMethods<GnnWasmModule> = {
+  forward: true,
+  node_classification: true,
+  link_prediction: true,
+  alloc: true,
+  dealloc: true,
+};
+
 /**
  * Default GNN configuration
  */
@@ -165,11 +176,7 @@ export class GnnBridge {
       // Dynamic import - module may not be installed
       const wasmModule = await import(/* webpackIgnore: true */ '@ruvector/gnn-wasm' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as GnnWasmModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<GnnWasmModule>(wasmModule, GNN_WASM_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

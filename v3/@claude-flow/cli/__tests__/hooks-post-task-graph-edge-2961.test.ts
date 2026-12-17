@@ -36,18 +36,25 @@ import { tmpdir } from 'os';
 const CLI_BIN = fileURLToPath(new URL('../bin/cli.js', import.meta.url));
 const CLI_BUILT = existsSync(CLI_BIN);
 
+// Once `memory init` has made the temp dir a project, the post-task call
+// auto-starts a detached daemon there. It outlived the test (one more daemon
+// per run) and kept writing .claude-flow/ (logs, metrics, state), so the
+// rmSync below sometimes failed with ENOTEMPTY. Opt out, as other CLI
+// end-to-end tests do; the daemon plays no part in the edge write under test.
+const CLI_ENV = { ...process.env, RUFLO_DAEMON_AUTOSTART: '0' };
+
 describe.skipIf(!CLI_BUILT)('#2961 hooks post-task (CLI) writes the reinforced-by edge', () => {
   it('a successful CLI post-task call leaves a graph_edges row behind, not just a trajectory', async () => {
+    const { _resetBridgeDb, countGraphEdges } = await import('../src/memory/graph-edge-writer.js');
     const cwd = mkdtempSync(join(tmpdir(), 'ruflo-2961-'));
     try {
-      execFileSync(process.execPath, [CLI_BIN, 'memory', 'init'], { cwd, timeout: 30_000, stdio: 'pipe' });
+      execFileSync(process.execPath, [CLI_BIN, 'memory', 'init'], { cwd, env: CLI_ENV, timeout: 30_000, stdio: 'pipe' });
       execFileSync(
         process.execPath,
         [CLI_BIN, 'hooks', 'post-task', '--task-id', 'quenzibar2961', '--success', 'true', '-q', '0.9'],
-        { cwd, timeout: 30_000, stdio: 'pipe' },
+        { cwd, env: CLI_ENV, timeout: 30_000, stdio: 'pipe' },
       );
 
-      const { _resetBridgeDb, countGraphEdges } = await import('../src/memory/graph-edge-writer.js');
       _resetBridgeDb();
       const dbPath = join(cwd, '.swarm', 'memory.db');
       const count = await countGraphEdges(dbPath);
@@ -56,6 +63,9 @@ describe.skipIf(!CLI_BUILT)('#2961 hooks post-task (CLI) writes the reinforced-b
       // await resolves — this is exactly 0 every time, not flaky.
       expect(count).toBeGreaterThan(0);
     } finally {
+      // countGraphEdges keeps its better-sqlite3 handle open; close it first,
+      // or Windows refuses to delete the open memory.db (EPERM).
+      _resetBridgeDb();
       rmSync(cwd, { recursive: true, force: true });
     }
   }, 60_000);

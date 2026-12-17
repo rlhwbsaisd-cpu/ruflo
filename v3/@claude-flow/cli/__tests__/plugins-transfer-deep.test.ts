@@ -942,9 +942,21 @@ import { CircuitBreaker, getCircuitBreaker, resetAllCircuits } from '../src/prod
 describe('Circuit Breaker', () => {
   let breaker: CircuitBreaker;
 
+  // The breaker measures its reset timeout with Date, and the wall clock can
+  // step back during a real wait (by ~160 ms every ~30 s in a Docker/WSL
+  // container, measured), which left it 'open' after a 150 ms setTimeout.
+  // So each test runs on a mocked Date from before the breaker is built, and
+  // moves it on rather than waiting.
   beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
     breaker = new CircuitBreaker({ failureThreshold: 3, resetTimeoutMs: 100, successThreshold: 2 });
   });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const pastResetTimeout = () => vi.advanceTimersByTime(150);
 
   it('should start in closed state', () => {
     expect(breaker.getState()).toBe('closed');
@@ -969,13 +981,13 @@ describe('Circuit Breaker', () => {
   it('should transition to half-open after timeout', async () => {
     for (let i = 0; i < 3; i++) breaker.recordFailure();
     expect(breaker.getState()).toBe('open');
-    await new Promise(r => setTimeout(r, 150));
+    pastResetTimeout();
     expect(breaker.getState()).toBe('half-open');
   });
 
   it('should close after enough successes in half-open', async () => {
     for (let i = 0; i < 3; i++) breaker.recordFailure();
-    await new Promise(r => setTimeout(r, 150));
+    pastResetTimeout();
     expect(breaker.getState()).toBe('half-open');
     breaker.recordSuccess();
     breaker.recordSuccess();
@@ -984,7 +996,7 @@ describe('Circuit Breaker', () => {
 
   it('should go back to open on failure in half-open', async () => {
     for (let i = 0; i < 3; i++) breaker.recordFailure();
-    await new Promise(r => setTimeout(r, 150));
+    pastResetTimeout();
     // Must trigger the state transition check first
     expect(breaker.getState()).toBe('half-open');
     breaker.recordFailure();

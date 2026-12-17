@@ -1,8 +1,10 @@
 # Test files the root vitest run (scripts/ci-test-ratchet.mjs) does not run, because vitest cannot run them. They are NOT failures hidden
-# from the baseline: each has its own runner, and that runner is a CI gate.
-#   - plugins/*/tests/*.test.ts import `claude-code/testing`, which only exists inside Claude Code: `claude plugin test <dir>` runs them
-#     (every plugin's scripts/smoke.sh, and .github/workflows/all-plugins-smoke.yml).
-#   - the .mjs files use node:test: `node --test` runs them (all-plugins-smoke.yml and the plugin smokes).
+# from the baseline: each has its own runner, and that runner is a CI gate, except for the kit tests.
+#   - plugins/*/tests/*.test.ts import `claude-code/testing`, which only exists inside Claude Code: `claude plugin test <dir>` runs them.
+#     No CI job installs Claude Code for them (mod-guidance.yml installs a pinned binary for the real-binary contracts only), and the
+#     plugin smokes that call it skip it without a `claude` binary, so these run where Claude Code is installed.
+#   - the .mjs and .cjs files use node:test: `node --test` runs them (all-plugins-smoke.yml and the plugin smokes, or the gate that a
+#     section below names).
 #   - v3/@claude-flow/cli/__tests__/real-binary/*.test.ts need the real `claude` binary: `npm run test:real-binary` runs them
 #     (ADR-504; the mods-real-binary job in .github/workflows/mod-guidance.yml).
 # A listed file that no longer exists fails the ratchet, so this list cannot go stale silently. Never add a file here to make a real
@@ -148,3 +150,79 @@ v3/__tests__/appliance/rvfa-builder.test.ts
 v3/__tests__/appliance/rvfa-distribution.test.ts
 v3/__tests__/appliance/rvfa-format.test.ts
 v3/__tests__/appliance/rvfa-signing.test.ts
+# node:test suites no plugin smoke or plugin workflow runs, gated by the node:test step of the test job in .github/workflows/ci.yml.
+plugins/ruflo-core/scripts/escape-cmd-arg.test.cjs
+plugins/ruflo-core/scripts/mcp-launch.test.cjs
+plugins/ruflo-workflows/scripts/gaia-audit.test.mjs
+scripts/__tests__/audit-leaf-versions-published.test.mjs
+scripts/__tests__/audit-supply-chain.test.mjs
+scripts/__tests__/stage-internal-runtime-bundles.test.mjs
+tests/context-persistence-hook.test.mjs
+tests/hook-handler-runwithtimeout.test.cjs
+# node:test suites run by their plugin smoke in .github/workflows/all-plugins-smoke.yml (ruflo-adr: scripts/__tests__, ruflo-ruos: tests).
+plugins/ruflo-adr/scripts/__tests__/adr-create-schema-2651.test.mjs
+plugins/ruflo-adr/scripts/__tests__/import-root-exit-3097.test.mjs
+plugins/ruflo-adr/scripts/__tests__/index-idempotency-2660.test.mjs
+plugins/ruflo-adr/scripts/__tests__/parser-bullets-2659.test.mjs
+plugins/ruflo-adr/scripts/__tests__/skip-brain-dir-2911.test.mjs
+plugins/ruflo-adr/scripts/__tests__/verify-read-safety-3147.test.mjs
+plugins/ruflo-ruos/tests/adapter.test.mjs
+plugins/ruflo-ruos/tests/command-builder.test.mjs
+plugins/ruflo-ruos/tests/ledger-cli.test.mjs
+plugins/ruflo-ruos/tests/requirements.test.mjs
+plugins/ruflo-ruos/tests/transports.test.mjs
+plugins/ruflo-ruos/tests/validate-autostop.test.mjs
+plugins/ruflo-ruos/tests/vendored-types.test.mjs
+# The federation plugins' node:test suites, with their own dependencies: `npm test` in .github/workflows/chatgpt-federation.yml and
+# .github/workflows/x-gateway.yml.
+plugins/ruflo-x-gateway/test/gateway.test.mjs
+plugins/ruflo-x-gateway/test/oauth.test.mjs
+plugins/ruflo-x-gateway/test/registration.test.mjs
+plugins/ruflo-x-gateway/test/claude-directory.test.mjs
+plugins/ruflo-x-gateway/test/github.test.mjs
+plugins/ruflo-x-gateway/test/relay-robustness.test.mjs
+plugins/ruflo-x-gateway/test/registration-compat.test.mjs
+plugins/ruflo-x-gateway/test/client-ip.test.mjs
+plugins/ruflo-x-gateway/test/ws-proxy.test.mjs
+plugins/ruflo-x-gateway/test/invite-admin.test.mjs
+plugins/ruflo-x-gateway/test/sync-cursor.test.mjs
+plugins/ruflo-chatgpt-federation/test/oauth.test.mjs
+plugins/ruflo-chatgpt-federation/test/publisher.test.mjs
+# Kit tests (`claude plugin test <dir>`; no CI job, see above). Each passed under Claude Code 2.1.348 on Linux when it moved here;
+# plugins/ruflo-console/tests/missions.test.ts and nav.test.ts did not, and stay in scripts/ci-test-baseline.txt.
+plugins/ruflo-mods/tests/cost.test.ts
+plugins/ruflo-mods/tests/noun.test.ts
+plugins/ruflo-mods/tests/register.test.ts
+plugins/ruflo-mods/tests/research.test.ts
+plugins/ruflo-mods/tests/trust.test.ts
+plugins/ruflo-plugin-creator/templates/mod/tests/register.test.ts
+plugins/ruflo-swarm/tests/controller.test.ts
+plugins/ruflo-swarm/tests/host.test.ts
+plugins/ruflo-swarm/tests/pane.test.ts
+plugins/ruflo-swarm/tests/parse.test.ts
+plugins/ruflo-swarm/tests/register.test.ts
+plugins/ruflo-swarm/tests/ruos.test.ts
+plugins/ruflo-swarm/tests/views.test.ts
+plugins/ruflo-ruos/tests/mod.test.ts
+plugins/ruflo-console/tests/actions.test.ts
+plugins/ruflo-console/tests/behaviour.test.ts
+plugins/ruflo-console/tests/palette.test.ts
+plugins/ruflo-console/tests/views.test.ts
+plugins/ruflo-console/tests/labs.test.ts
+plugins/ruflo-console/tests/attention.test.ts
+plugins/ruflo-console/tests/loops.test.ts
+plugins/ruflo-console/tests/learning.test.ts
+plugins/ruflo-console/tests/matrix.test.ts
+plugins/ruflo-console/tests/optimizer.test.ts
+plugins/ruflo-console/tests/watch.test.ts
+plugins/ruflo-console/tests/settings.test.ts
+plugins/ruflo-console/tests/plugin-catalog.test.ts
+plugins/ruflo-console/tests/room-ux.test.ts
+plugins/ruflo-console/tests/sweep.test.ts
+plugins/ruflo-console/tests/devtools.test.ts
+plugins/ruflo-console/tests/evolve.test.ts
+plugins/ruflo-console/tests/vector.test.ts
+plugins/ruflo-console/tests/skills-secure.test.ts
+plugins/ruflo-console/tests/xruv.test.ts
+plugins/ruflo-console/tests/steps.test.ts
+plugins/ruflo-console/tests/setup.test.ts

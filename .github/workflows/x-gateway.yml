@@ -1,0 +1,30 @@
+name: x-gateway
+# The gateway plugin has its own dependencies (jose, nostr-tools) and runs its tests with node:test,
+# so the root vitest run skips them (scripts/ci-test-excluded.txt). This job is their gate.
+on:
+  pull_request:
+    paths:
+      - 'plugins/ruflo-x-gateway/**'
+      - '.github/workflows/x-gateway.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'plugins/ruflo-x-gateway/**'
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: plugins/ruflo-x-gateway
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm ci --no-audit --no-fund
+      - run: npm test

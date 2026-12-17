@@ -114,6 +114,22 @@ jobs:
         # shrink; replacing an old failure with a new one still fails.
         run: node scripts/ci-test-ratchet.mjs
 
+      - name: Run the node:test suites the vitest run skips
+        # vitest finds no suite in a node:test file, so scripts/ci-test-excluded.txt keeps these out of
+        # the run above and this step is their gate: the ones no plugin smoke or plugin workflow runs.
+        # Keep this list in step with that file's section that names this step.
+        if: ${{ !cancelled() }}
+        run: >-
+          node --test
+          plugins/ruflo-core/scripts/escape-cmd-arg.test.cjs
+          plugins/ruflo-core/scripts/mcp-launch.test.cjs
+          plugins/ruflo-workflows/scripts/gaia-audit.test.mjs
+          scripts/__tests__/audit-leaf-versions-published.test.mjs
+          scripts/__tests__/audit-supply-chain.test.mjs
+          scripts/__tests__/stage-internal-runtime-bundles.test.mjs
+          tests/context-persistence-hook.test.mjs
+          tests/hook-handler-runwithtimeout.test.cjs
+
       - name: Type-check the TypeScript suites in tests/
         # vitest strips types without checking them and the root tsconfig
         # excludes **/*.test.ts, so a suite that drifts from the contracts it

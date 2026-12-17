@@ -233,7 +233,8 @@ plugins/ruflo-console/tests/setup.test.ts
 plugins/ruflo-console/tests/missions.test.ts
 plugins/ruflo-console/tests/nav.test.ts
 # RuFlo Chat UI (ruflo/src/ruvocal): its own vitest workspace after `npm ci` and `svelte-kit sync`, gated by
-# .github/workflows/ruvocal.yml, which names these files. Its browser test (MarkdownRenderer) stays in the baseline.
+# .github/workflows/ruvocal.yml, which names these files. Its browser test (MarkdownRenderer) runs there in Chromium.
+ruflo/src/ruvocal/src/lib/components/chat/MarkdownRenderer.svelte.test.ts
 ruflo/src/ruvocal/src/lib/migrations/migrations.spec.ts
 ruflo/src/ruvocal/src/lib/migrations/routines/09-delete-empty-conversations.spec.ts
 ruflo/src/ruvocal/src/lib/server/__tests__/conversation-stop-generating.spec.ts

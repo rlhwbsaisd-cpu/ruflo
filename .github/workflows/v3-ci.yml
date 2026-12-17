@@ -443,8 +443,8 @@ jobs:
     # @claude-flow/guidance keeps its suites in tests/, outside the
     # @claude-flow/**/__tests__/** include of the test job above. The
     # repo-wide ratchet in ci.yml collects them without the package's config;
-    # there hooks.test.ts and integration.test.ts cannot load and sit in its
-    # failure baseline (scripts/ci-test-baseline.txt). This job runs every suite
+    # there hooks.test.ts and integration.test.ts cannot load, so it skips them
+    # (scripts/ci-test-excluded.txt) and this job is their gate. It runs every suite
     # with guidance's own config, which maps @claude-flow/hooks to source. That
     # source imports the built @claude-flow/security, so the packages guidance
     # depends on are built first.

@@ -6,6 +6,8 @@
  */
 
 import type { Agent } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * WASM module status
@@ -70,6 +72,14 @@ interface NervousSystemModule {
   measureSynchrony(states: Float32Array[]): number;
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const NERVOUS_SYSTEM_MODULE_METHODS: ModuleMethods<NervousSystemModule> = {
+  propagate: true,
+  synchronize: true,
+  coordinate: true,
+  measureSynchrony: true,
+};
+
 /**
  * Nervous System Bridge implementation
  */
@@ -104,12 +114,7 @@ export class NervousSystemBridge {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const wasmModule = await (import('@ruvector/nervous-system-wasm' as any) as Promise<unknown>).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as NervousSystemModule;
-      } else {
-        // Use mock module for development
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<NervousSystemModule>(wasmModule, NERVOUS_SYSTEM_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

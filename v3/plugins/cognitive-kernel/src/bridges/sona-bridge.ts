@@ -6,6 +6,8 @@
  */
 
 import type { SonaPattern } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * WASM module status
@@ -115,27 +117,20 @@ interface SonaModule {
   getMode(): SonaConfig['mode'];
 }
 
-const SONA_MODULE_METHODS = [
-  'learn', 'predict', 'storePattern', 'findPatterns', 'updatePatternSuccess',
-  'applyLoRA', 'updateLoRA', 'computeFisher', 'consolidate', 'setMode', 'getMode',
-] as const;
-
-/**
- * The installed `@ruvector/sona` package exports a `SonaEngine` class, not the functions above,
- * so an import that resolves is not enough: only a module that provides every method is used.
- */
-function asSonaModule(loaded: unknown): SonaModule | null {
-  for (const candidate of [loaded, (loaded as { default?: unknown } | null)?.default]) {
-    if (
-      candidate !== null &&
-      typeof candidate === 'object' &&
-      SONA_MODULE_METHODS.every(method => typeof (candidate as Record<string, unknown>)[method] === 'function')
-    ) {
-      return candidate as SonaModule;
-    }
-  }
-  return null;
-}
+/** Every method above: a loaded package is used only when it provides them all. */
+const SONA_MODULE_METHODS: ModuleMethods<SonaModule> = {
+  learn: true,
+  predict: true,
+  storePattern: true,
+  findPatterns: true,
+  updatePatternSuccess: true,
+  applyLoRA: true,
+  updateLoRA: true,
+  computeFisher: true,
+  consolidate: true,
+  setMode: true,
+  getMode: true,
+};
 
 /**
  * SONA Bridge implementation
@@ -170,7 +165,7 @@ export class SonaBridge {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const wasmModule = await (import('@ruvector/sona' as any) as Promise<unknown>).catch(() => null);
 
-      this._module = asSonaModule(wasmModule) ?? this.createMockModule();
+      this._module = asBridgeModule<SonaModule>(wasmModule, SONA_MODULE_METHODS) ?? this.createMockModule();
 
       this._module.setMode(this.config.mode);
       this._status = 'ready';

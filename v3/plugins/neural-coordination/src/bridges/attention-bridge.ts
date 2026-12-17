@@ -5,6 +5,9 @@
  * Enables agent-to-agent communication weighting and focus management.
  */
 
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
+
 /**
  * WASM module status
  */
@@ -79,6 +82,14 @@ interface AttentionModule {
   ): Float32Array;
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const ATTENTION_MODULE_METHODS: ModuleMethods<AttentionModule> = {
+  flashAttention: true,
+  multiHeadAttention: true,
+  selfAttention: true,
+  computeWeights: true,
+};
+
 /**
  * Attention Bridge implementation
  */
@@ -112,11 +123,7 @@ export class AttentionBridge {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       const wasmModule = await (import('@ruvector/attention-wasm' as any) as Promise<unknown>).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as AttentionModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<AttentionModule>(wasmModule, ATTENTION_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

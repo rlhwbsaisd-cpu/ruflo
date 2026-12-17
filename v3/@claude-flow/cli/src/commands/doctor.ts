@@ -551,6 +551,20 @@ function nativeBindingUnavailableCheck(name: string, dbPath: string, error: unkn
   };
 }
 
+// The memory checks run concurrently and several import better-sqlite3. Calls made while an import is
+// in flight share it, so this module never has two imports of the package outstanding. vitest 3 serves
+// a vi.doMock factory to only one of two concurrent imports from the same module (the other finds the
+// mock on the importer's callstack and gets the real package), which made the doctor tests that mock
+// better-sqlite3 flaky under load. Nothing is kept once the import settles, so each later call imports
+// afresh, as a direct import() would.
+let betterSqlite3InFlight: Promise<{ default: any }> | undefined;
+function importBetterSqlite3(): Promise<{ default: any }> {
+  betterSqlite3InFlight ??= (import('better-sqlite3') as Promise<{ default: any }>).finally(() => {
+    betterSqlite3InFlight = undefined;
+  });
+  return betterSqlite3InFlight;
+}
+
 // #2737 part 1 — bare `doctor` (no --component flag) never actually opened
 // memory.db: checkMemoryDatabase above is existsSync()+statSync() only, so
 // it PASSES on any file that exists and can be stat'd, corrupt or not, and
@@ -602,7 +616,7 @@ async function checkMemoryStructuralIntegrity(): Promise<HealthCheck> {
 
   let Database: any;
   try {
-    Database = ((await import('better-sqlite3')) as any).default;
+    Database = ((await importBetterSqlite3()) as any).default;
   } catch {
     return {
       name: NAME,
@@ -686,7 +700,7 @@ async function checkNativeAgentDbStructuralIntegrity(dbPath: string): Promise<He
 
   let Database: any;
   try {
-    Database = ((await import('better-sqlite3')) as any).default;
+    Database = ((await importBetterSqlite3()) as any).default;
   } catch {
     return {
       name: NAME,
@@ -745,7 +759,7 @@ async function checkNativeAgentDbStructuralIntegrity(dbPath: string): Promise<He
 // integrity checks and memory store's persistWarning retain their own roles.
 //
 // #3552: `loadBetterSqlite3` is injected as a parameter (default: the real
-// dynamic import) so tests can supply a fake driver directly instead of
+// import, via importBetterSqlite3) so tests can supply a fake driver directly instead of
 // racing `vi.doMock` against this function's own `import('better-sqlite3')`
 // call, which was reliable in isolation but flaky under the full suite.
 export type MemoryPersistenceDriverDeps = {
@@ -756,7 +770,7 @@ export async function checkMemoryPersistenceDriver(
   deps: MemoryPersistenceDriverDeps = {},
 ): Promise<HealthCheck> {
   const loadBetterSqlite3 = deps.loadBetterSqlite3
-    ?? (() => import('better-sqlite3') as Promise<{ default: any }>);
+    ?? importBetterSqlite3;
   const NAME = 'Memory Persistence Driver';
   const dbPath = await resolveMemoryDbPath();
   if (!dbPath) {
@@ -905,7 +919,7 @@ async function checkMemoryIntegrity(): Promise<HealthCheck> {
   // while genuine open/query failures remain authoritative failures here.
   let Database: any;
   try {
-    Database = ((await import('better-sqlite3')) as any).default;
+    Database = ((await importBetterSqlite3()) as any).default;
   } catch {
     Database = null; // not installed — fall through to the sql.js fallback below.
   }

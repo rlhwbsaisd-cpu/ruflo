@@ -3,12 +3,11 @@ import dotenv from "dotenv";
 import { resolve } from "path";
 import fs from "fs";
 
-// Load the .env file
+// Load the .env file when there is one. It holds local settings and is not tracked (f8f4cd4bc untracked
+// it for the secrets it held), so a fresh checkout has none and the tests run on an empty env.
 const envPath = resolve(__dirname, "../../.env");
-dotenv.config({ path: envPath });
-
-// Read the .env file content
-const envContent = fs.readFileSync(envPath, "utf-8");
+const envContent = fs.existsSync(envPath) ? fs.readFileSync(envPath, "utf-8") : "";
+if (envContent) dotenv.config({ path: envPath });
 
 // Parse the .env content
 const envVars = dotenv.parse(envContent);

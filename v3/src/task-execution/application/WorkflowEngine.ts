@@ -6,6 +6,7 @@
  */
 
 import { EventEmitter } from 'events';
+import { performance } from 'perf_hooks';
 import { Task } from '../domain/Task';
 import type { SwarmCoordinator } from '../../coordination/application/SwarmCoordinator';
 import type {
@@ -35,7 +36,10 @@ interface WorkflowExecution {
   resolve?: (result: WorkflowResult) => void;
   reject?: (error: Error) => void;
   executionOrder: string[];
+  /** start and end are wall-clock timestamps; duration is measured on performance.now(), which never steps back. */
   taskTimings: Record<string, { start: number; end: number; duration: number }>;
+  /** performance.now() when the execution was created: the workflow's duration is measured from it, not from state.startedAt. */
+  startedMono: number;
   eventLog: Array<{ timestamp: number; event: string; data: unknown }>;
   memorySnapshots: Array<{ timestamp: number; snapshot: Record<string, unknown> }>;
 }
@@ -359,6 +363,7 @@ export class WorkflowEngine {
       },
       executionOrder: [],
       taskTimings: {},
+      startedMono: performance.now(),
       eventLog: [],
       memorySnapshots: []
     };
@@ -387,7 +392,10 @@ export class WorkflowEngine {
 
       execution.state.currentTask = task.id;
 
+      // Durations come from the monotonic clock: Date.now() can step back when the system clock is corrected, and then
+      // end - start goes negative (seen: -148 ms in a container whose clock was adjusted mid-task).
       const startTime = Date.now();
+      const startMono = performance.now();
 
       try {
         // Handle nested workflows
@@ -416,10 +424,11 @@ export class WorkflowEngine {
         }
 
         const endTime = Date.now();
+        const duration = performance.now() - startMono;
         execution.taskTimings[task.id] = {
           start: startTime,
           end: endTime,
-          duration: endTime - startTime
+          duration
         };
 
         completedTasks.add(task.id);
@@ -434,7 +443,7 @@ export class WorkflowEngine {
         execution.eventLog.push({
           timestamp: endTime,
           event: 'task:completed',
-          data: { taskId: task.id, duration: endTime - startTime }
+          data: { taskId: task.id, duration }
         });
       } catch (error) {
         errors.push(error instanceof Error ? error : new Error(String(error)));
@@ -454,7 +463,7 @@ export class WorkflowEngine {
       tasksCompleted: completedTasks.size,
       errors,
       executionOrder: execution.executionOrder,
-      duration: execution.state.completedAt - (execution.state.startedAt || 0)
+      duration: performance.now() - execution.startedMono
     };
   }
 

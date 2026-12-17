@@ -189,7 +189,7 @@ plugins/ruflo-x-gateway/test/sync-cursor.test.mjs
 plugins/ruflo-chatgpt-federation/test/oauth.test.mjs
 plugins/ruflo-chatgpt-federation/test/publisher.test.mjs
 # Kit tests (`claude plugin test <dir>`; no CI job, see above). Each passed under Claude Code 2.1.348 on Linux when it moved here;
-# plugins/ruflo-console/tests/missions.test.ts and nav.test.ts did not, and stay in scripts/ci-test-baseline.txt.
+# plugins/ruflo-console/tests/missions.test.ts and nav.test.ts also under 2.1.351.
 plugins/ruflo-mods/tests/cost.test.ts
 plugins/ruflo-mods/tests/noun.test.ts
 plugins/ruflo-mods/tests/register.test.ts
@@ -226,6 +226,8 @@ plugins/ruflo-console/tests/skills-secure.test.ts
 plugins/ruflo-console/tests/xruv.test.ts
 plugins/ruflo-console/tests/steps.test.ts
 plugins/ruflo-console/tests/setup.test.ts
+plugins/ruflo-console/tests/missions.test.ts
+plugins/ruflo-console/tests/nav.test.ts
 # RuFlo Chat UI (ruflo/src/ruvocal): its own vitest workspace after `npm ci` and `svelte-kit sync`, gated by
 # .github/workflows/ruvocal.yml, which names these files. Its browser test (MarkdownRenderer) stays in the baseline.
 ruflo/src/ruvocal/src/lib/migrations/migrations.spec.ts

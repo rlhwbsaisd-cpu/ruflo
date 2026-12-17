@@ -1,7 +1,7 @@
 import type { TestBody } from 'claude-code/testing'
 import { describe, expect, mock, test } from 'claude-code/testing'
 
-import { MISSION_ID, missionCli } from './fixtures/mission-cli'
+import { isPlanSubmit, MISSION_ID, missionCli } from './fixtures/mission-cli'
 import { MISSION_OBSERVATION } from './fixtures/missions'
 import { RUFLO_FILES } from './fixtures/ruflo-run'
 import { command, elementsOf, keyOf, paneAt, PLUGIN, SESSION, textOf, worldOf } from './fixtures/world'
@@ -26,7 +26,9 @@ async function opened($: Body[0], on: Body[1], files: Record<string, string> = R
   return { world, pane, clock }
 }
 
-const toolsRun = (runs: readonly string[][]) => runs.filter(argv => argv.includes('-t')).map(argv => argv[argv.indexOf('-t') + 1]).filter(tool => !tool?.startsWith('aidefence_'))
+/** The tools a run reached: `mcp exec -t <tool>`, and `mission plan --plan-file`, which submits the plan to the mission_plan service. */
+const toolOf = (argv: readonly string[]) => (isPlanSubmit(argv) ? 'mission_plan' : argv.includes('-t') ? argv[argv.indexOf('-t') + 1] : undefined)
+const toolsRun = (runs: readonly string[][]) => runs.map(toolOf).filter((tool): tool is string => tool !== undefined && !tool.startsWith('aidefence_'))
 const at = (text: string, needle: string) => text.indexOf(needle)
 /** A confirmed write runs on in the background: let it finish before looking. */
 const settle = async (pane: { drawn: () => Promise<unknown> }, clock: { advance: (ms: number) => Promise<unknown> }) => {

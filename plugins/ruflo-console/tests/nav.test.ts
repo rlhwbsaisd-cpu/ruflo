@@ -34,7 +34,9 @@ describe('the compact nav', () => {
     // The open group's pages are in the card; another group's pages are there too but hidden, so their hotkeys still work.
     expect(textOf(first)).toContain('[SWARM ▾]')
     // A bar sits between the menu and each group, and between pages on a row: the groups read as separate, not run together.
-    expect(keys(first)).toEqual(expect.arrayContaining(['nav-bar-0', 'nav-bar-1']))
+    // The bars are dim Text, and the drawn tree keeps no key on a Text, so they are found by place: textOf puts each drawn
+    // string on a line of its own, in order.
+    expect(textOf(first)).toContain([' 📟 MAIN ', '│', '[SWARM ▾]', '│', ' MIND ', '│', ' SAFETY ', '│', ' NETWORK ', '│', ' TOOLS '].join('\n'))
     expect(textOf(first)).toContain('│')
     expect(keys(first)).toEqual(expect.arrayContaining(['tab-missions', 'tab-hive', 'tab-learning', 'tab-memory']))
 

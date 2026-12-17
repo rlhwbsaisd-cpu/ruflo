@@ -1,10 +1,10 @@
 name: ruvocal
 # RuFlo Chat UI (ruflo/src/ruvocal) is a SvelteKit app with its own dependencies and vitest workspace, so
 # the root vitest run skips its tests (scripts/ci-test-excluded.txt). This job is their gate: it runs the
-# spec files that pass offline, by name. The others stay in scripts/ci-test-baseline.txt: updateUser,
-# conversations-id and user import $lib/server/models, which fetches OPENAI_BASE_URL/models when it
-# loads; and MarkdownRenderer.svelte.test.ts is in the browser project, which only runs with
-# VITEST_BROWSER=true.
+# spec files that pass, by name. They need no network but for isURLLocal, which resolves real hostnames:
+# scripts/setups/vitest-setup-server.ts answers the model list $lib/server/models fetches when it
+# loads. The one left in scripts/ci-test-baseline.txt is MarkdownRenderer.svelte.test.ts, in the
+# browser project, which only runs with VITEST_BROWSER=true.
 on:
   pull_request:
     paths:
@@ -33,17 +33,19 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Generate .svelte-kit/tsconfig.json, which tsconfig.json extends
         run: npx svelte-kit sync
-      - name: Run the spec files that pass offline
+      - name: Run the spec files that pass
         # Keep this list in step with the ruvocal section of scripts/ci-test-excluded.txt.
         run: >-
           npx vitest run
           src/lib/migrations/migrations.spec.ts
           src/lib/migrations/routines/09-delete-empty-conversations.spec.ts
           src/lib/server/__tests__/conversation-stop-generating.spec.ts
+          src/lib/server/api/__tests__/conversations-id.spec.ts
           src/lib/server/api/__tests__/conversations-message.spec.ts
           src/lib/server/api/__tests__/conversations.spec.ts
           src/lib/server/api/__tests__/misc.spec.ts
           src/lib/server/api/__tests__/user-reports.spec.ts
+          src/lib/server/api/__tests__/user.spec.ts
           src/lib/server/database/__tests__/rvf.spec.ts
           src/lib/server/isURLLocal.spec.ts
           src/lib/server/mcp/clientPool.spec.ts
@@ -62,3 +64,4 @@ jobs:
           src/lib/utils/tree/isMessageId.spec.ts
           src/lib/utils/tree/treeHelpers.spec.ts
           src/lib/wasm/tests/wasm-capabilities.test.ts
+          src/routes/login/callback/updateUser.spec.ts

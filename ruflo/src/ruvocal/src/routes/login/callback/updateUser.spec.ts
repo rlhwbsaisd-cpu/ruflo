@@ -105,8 +105,10 @@ describe("login", () => {
 
 		const settings = await collections.settings.findOne({ userId: user?._id });
 
+		// The RVF store that stands in for MongoDB keeps every _id as a string, so user._id reads
+		// back as one while settings.userId is the ObjectId updateUser stored: compare them by value.
+		expect(String(settings?.userId)).toBe(String(user?._id));
 		expect(settings).toMatchObject({
-			userId: user?._id,
 			updatedAt: expect.any(Date),
 			createdAt: expect.any(Date),
 			...DEFAULT_SETTINGS,
@@ -135,8 +137,10 @@ describe("login", () => {
 
 		const user = await collections.users.findOne({ hfUserId: userData.sub });
 
+		// By value, as in the test above.
+		assert.exists(user);
+		expect(String(settings?.userId)).toBe(String(user?._id));
 		expect(settings).toMatchObject({
-			userId: user?._id,
 			updatedAt: expect.any(Date),
 			createdAt: expect.any(Date),
 			...DEFAULT_SETTINGS,

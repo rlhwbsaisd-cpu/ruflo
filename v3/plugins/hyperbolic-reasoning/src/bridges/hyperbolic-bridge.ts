@@ -23,6 +23,8 @@ import {
   logMap,
   POINCARE_BALL_EPS,
 } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * WASM module status
@@ -70,6 +72,23 @@ interface HyperbolicWasmModule {
   memory: WebAssembly.Memory;
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const HYPERBOLIC_WASM_MODULE_METHODS: ModuleMethods<HyperbolicWasmModule> = {
+  embed_poincare: true,
+  embed_lorentz: true,
+  poincare_distance: true,
+  lorentz_distance: true,
+  mobius_add: true,
+  mobius_scalar: true,
+  exp_map: true,
+  log_map: true,
+  create_index: true,
+  add_to_index: true,
+  search_index: true,
+  alloc: true,
+  dealloc: true,
+};
+
 /**
  * Default embedding configuration
  */
@@ -113,11 +132,7 @@ export class HyperbolicBridge {
       // Dynamic import - module may not be installed
       const wasmModule = await import(/* webpackIgnore: true */ '@ruvector/hyperbolic-hnsw-wasm' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as HyperbolicWasmModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<HyperbolicWasmModule>(wasmModule, HYPERBOLIC_WASM_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

@@ -17,6 +17,8 @@ import type {
   AmplificationConfig,
   GroverResult,
 } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * WASM module status
@@ -59,6 +61,15 @@ interface ExoticWasmModule {
   dealloc(ptr: number, size: number): void;
   memory: WebAssembly.Memory;
 }
+
+/** Every method above: a loaded package is used only when it provides them all. */
+const EXOTIC_WASM_MODULE_METHODS: ModuleMethods<ExoticWasmModule> = {
+  solve_qubo: true,
+  qaoa_solve: true,
+  grover_search: true,
+  alloc: true,
+  dealloc: true,
+};
 
 /**
  * Default annealing configuration
@@ -106,12 +117,7 @@ export class ExoticBridge {
       // Dynamic import - module may not be installed
       const wasmModule = await import(/* webpackIgnore: true */ '@ruvector/exotic-wasm' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as ExoticWasmModule;
-      } else {
-        // Use mock module for development/testing
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<ExoticWasmModule>(wasmModule, EXOTIC_WASM_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
@@ -21,8 +22,8 @@ export default defineConfig({
   },
   resolve: {
     alias: {
-      // Mock unavailable WASM dependencies
-      '@ruvector/gnn-wasm': '/workspaces/claude-flow/v3/plugins/hyperbolic-reasoning/tests/__mocks__/gnn-wasm.ts',
+      // Mock unavailable WASM dependencies (resolved from this file, so it works in any checkout)
+      '@ruvector/gnn-wasm': fileURLToPath(new URL('./tests/__mocks__/gnn-wasm.ts', import.meta.url)),
     },
   },
 });

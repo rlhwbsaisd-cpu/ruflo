@@ -8,9 +8,14 @@
  */
 
 /**
+ * The names of T's function members. Data members such as a wasm `memory` are not checked.
+ */
+export type MethodNames<T> = { [K in keyof T]-?: T[K] extends (...args: never[]) => unknown ? K : never }[keyof T] & string;
+
+/**
  * Every method of a bridge's module, as a record so the compiler rejects a missing or extra name.
  */
-export type ModuleMethods<T> = Record<keyof T & string, true>;
+export type ModuleMethods<T> = Record<MethodNames<T>, true>;
 
 function provides(candidate: unknown, names: readonly string[]): boolean {
   if (typeof candidate !== 'object' || candidate === null) return false;

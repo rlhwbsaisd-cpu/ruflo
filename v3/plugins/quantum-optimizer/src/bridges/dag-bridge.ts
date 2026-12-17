@@ -15,6 +15,8 @@ import type {
   ScheduledTask,
   ScheduleObjective,
 } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * WASM module status
@@ -79,6 +81,15 @@ interface DagWasmModule {
   memory: WebAssembly.Memory;
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const DAG_WASM_MODULE_METHODS: ModuleMethods<DagWasmModule> = {
+  topological_sort: true,
+  detect_cycle: true,
+  critical_path: true,
+  alloc: true,
+  dealloc: true,
+};
+
 /**
  * DAG Bridge for dependency graph operations
  */
@@ -110,11 +121,7 @@ export class DagBridge {
       // Dynamic import - module may not be installed
       const wasmModule = await import(/* webpackIgnore: true */ '@ruvector/dag-wasm' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as DagWasmModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<DagWasmModule>(wasmModule, DAG_WASM_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

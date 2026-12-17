@@ -205,6 +205,31 @@ export function flushToDisk(): void {
 	writeFileSync(_dbPath, JSON.stringify(rvf), "utf-8");
 }
 
+// Unique indexes declared with createIndex(spec, { unique: true }), by collection name: each entry
+// lists the fields of one index. insertOne refuses a document that repeats one, as MongoDB does.
+const _uniqueIndexes = new Map<string, string[][]>();
+
+function assertUnique(
+	collectionName: string,
+	docs: Map<string, Record<string, unknown>>,
+	record: Record<string, unknown>
+): void {
+	for (const fields of _uniqueIndexes.get(collectionName) ?? []) {
+		// MongoDB indexes a missing field as null, so two documents without it also collide.
+		const values = fields.map((f) => getNestedValue(record, f) ?? null);
+		for (const other of docs.values()) {
+			if (fields.every((f, i) => matches(getNestedValue(other, f) ?? null, values[i]))) {
+				const index = fields.map((f) => `${f}_1`).join("_");
+				const err = new Error(
+					`E11000 duplicate key error collection: ${collectionName} index: ${index}`
+				) as Error & { code: number };
+				err.code = 11000;
+				throw err;
+			}
+		}
+	}
+}
+
 function getCollection(name: string, tenantId?: string): Map<string, Record<string, unknown>> {
 	if (tenantId) {
 		const tenantStore = getTenantStore(tenantId);
@@ -230,7 +255,7 @@ function matchesFilter(doc: Record<string, unknown>, filter: Record<string, unkn
 			continue;
 		}
 
-		const docVal = getNestedValue(doc, key);
+		const docVal = getFilterValue(doc, key.split("."));
 
 		if (val === null || val === undefined) {
 			if (docVal !== null && docVal !== undefined) return false;
@@ -324,9 +349,35 @@ function isObjectIdLike(v: unknown): v is { toString(): string } {
 }
 
 function matches(a: unknown, b: unknown): boolean {
+	// As in MongoDB, an array field matches a value that one of its elements equals.
+	if (Array.isArray(a) && !Array.isArray(b)) return a.some((item) => matches(item, b));
 	if (isObjectIdLike(a)) return a.toString() === String(b);
 	if (isObjectIdLike(b)) return String(a) === b.toString();
 	return String(a) === String(b);
+}
+
+/**
+ * Resolves a filter path as MongoDB does: a path that runs through an array yields the values
+ * its elements hold, so {"messages.from": "user"} matches a conversation with any user message.
+ * Returns undefined when no element has the path.
+ */
+function getFilterValue(obj: unknown, parts: string[]): unknown {
+	let current = obj;
+	for (let i = 0; i < parts.length; i++) {
+		if (current === null || current === undefined) return undefined;
+		if (Array.isArray(current) && isNaN(parseInt(parts[i], 10))) {
+			const rest = parts.slice(i);
+			const found = current.flatMap((item) => {
+				const value = getFilterValue(item, rest);
+				if (value === undefined) return [];
+				return Array.isArray(value) ? value : [value];
+			});
+			return found.length > 0 ? found : undefined;
+		}
+		if (typeof current !== "object") return undefined;
+		current = (current as Record<string, unknown>)[parts[i]];
+	}
+	return current;
 }
 
 function getNestedValue(obj: Record<string, unknown>, path: string): unknown {
@@ -534,9 +585,12 @@ export class RvfCollection<T = any> {
 			updatedAt: doc.updatedAt ?? new Date(),
 		};
 
+		assertUnique(this.collectionName, this.docs, record);
 		this.docs.set(id, record);
 		scheduleSave();
-		return { insertedId: new ObjectId(id), acknowledged: true };
+		// MongoDB returns the _id the caller gave, so it can be passed back to mongodb's ObjectId.
+		const insertedId = doc._id != null ? (doc._id as ObjectId) : new ObjectId(id);
+		return { insertedId, acknowledged: true };
 	}
 
 	async insertMany(
@@ -779,10 +833,15 @@ export class RvfCollection<T = any> {
 	}
 
 	async createIndex(
-		_spec: Record<string, unknown>,
-		_options?: Record<string, unknown>
+		spec: Record<string, unknown>,
+		options?: Record<string, unknown>
 	): Promise<void> {
-		// No-op — in-memory store doesn't need indexes
+		// Lookups scan the in-memory map, so only a unique index changes anything: record its fields.
+		if (!options?.unique) return;
+		const fields = Object.keys(spec);
+		const indexes = _uniqueIndexes.get(this.collectionName) ?? [];
+		if (!indexes.some((f) => f.join() === fields.join())) indexes.push(fields);
+		_uniqueIndexes.set(this.collectionName, indexes);
 	}
 
 	listIndexes() {

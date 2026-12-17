@@ -6,6 +6,8 @@
 
 import type { WasmBridge, WasmModuleStatus, GnnConfig } from '../types.js';
 import { GnnConfigSchema } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * Graph structure
@@ -35,6 +37,14 @@ interface GnnModule {
   graphClassification(graphs: Graph[], config: GnnConfig): Float32Array;
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const GNN_MODULE_METHODS: ModuleMethods<GnnModule> = {
+  forward: true,
+  nodeClassification: true,
+  linkPrediction: true,
+  graphClassification: true,
+};
+
 /**
  * GNN Bridge implementation
  */
@@ -63,11 +73,7 @@ export class GnnBridge implements WasmBridge<GnnModule> {
     try {
       const wasmModule = await import('@ruvector/gnn-wasm' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as GnnModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<GnnModule>(wasmModule, GNN_MODULE_METHODS) ?? this.createMockModule();
 
       this._status = 'ready';
     } catch (error) {

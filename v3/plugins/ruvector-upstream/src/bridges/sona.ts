@@ -7,6 +7,8 @@
 
 import type { WasmBridge, WasmModuleStatus, SonaConfig } from '../types.js';
 import { SonaConfigSchema } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * SONA trajectory for learning
@@ -86,6 +88,21 @@ interface SonaModule {
   getMode(): SonaConfig['mode'];
 }
 
+/** Every method above: a loaded package is used only when it provides them all. */
+const SONA_MODULE_METHODS: ModuleMethods<SonaModule> = {
+  learn: true,
+  predict: true,
+  storePattern: true,
+  findPatterns: true,
+  updatePatternSuccess: true,
+  applyLoRA: true,
+  updateLoRA: true,
+  computeFisher: true,
+  consolidate: true,
+  setMode: true,
+  getMode: true,
+};
+
 /**
  * SONA Bridge implementation
  */
@@ -114,11 +131,7 @@ export class SonaBridge implements WasmBridge<SonaModule> {
     try {
       const wasmModule = await import('@ruvector/sona' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as SonaModule;
-      } else {
-        this._module = this.createMockModule();
-      }
+      this._module = asBridgeModule<SonaModule>(wasmModule, SONA_MODULE_METHODS) ?? this.createMockModule();
 
       this._module.setMode(this.config.mode);
       this._status = 'ready';

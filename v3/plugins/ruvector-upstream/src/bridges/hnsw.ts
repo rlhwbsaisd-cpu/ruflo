@@ -7,6 +7,8 @@
 
 import type { WasmBridge, WasmModuleStatus, HnswConfig, SearchResult } from '../types.js';
 import { HnswConfigSchema } from '../types.js';
+import { asBridgeModule } from './module-shape.js';
+import type { ModuleMethods } from './module-shape.js';
 
 /**
  * HNSW WASM module interface
@@ -14,6 +16,11 @@ import { HnswConfigSchema } from '../types.js';
 interface HnswModule {
   create(config: HnswConfig): HnswIndex;
 }
+
+/** Every method above: a loaded package is used only when it provides them all. */
+const HNSW_MODULE_METHODS: ModuleMethods<HnswModule> = {
+  create: true,
+};
 
 /**
  * HNSW index interface
@@ -57,14 +64,8 @@ export class HnswBridge implements WasmBridge<HnswModule> {
       // Dynamic import of WASM module
       const wasmModule = await import('@ruvector/micro-hnsw-wasm' as string).catch(() => null);
 
-      if (wasmModule) {
-        this._module = wasmModule as unknown as HnswModule;
-        this._index = this._module.create(this.config);
-      } else {
-        // Fallback to mock implementation for development
-        this._module = this.createMockModule();
-        this._index = this._module.create(this.config);
-      }
+      this._module = asBridgeModule<HnswModule>(wasmModule, HNSW_MODULE_METHODS) ?? this.createMockModule();
+      this._index = this._module.create(this.config);
 
       this._status = 'ready';
     } catch (error) {

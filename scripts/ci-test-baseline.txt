@@ -3,14 +3,8 @@
 # Evidence: GitHub Actions run 31859043593 (116 failing test files).
 # Remove entries when fixed. Never add entries to make a regression green.
 ruflo/src/ruvocal/src/lib/components/chat/MarkdownRenderer.svelte.test.ts
-ruflo/src/ruvocal/src/lib/migrations/migrations.spec.ts
-ruflo/src/ruvocal/src/lib/migrations/routines/09-delete-empty-conversations.spec.ts
 ruflo/src/ruvocal/src/lib/server/api/__tests__/conversations-id.spec.ts
 ruflo/src/ruvocal/src/lib/server/api/__tests__/user.spec.ts
-ruflo/src/ruvocal/src/lib/utils/tree/addChildren.spec.ts
-ruflo/src/ruvocal/src/lib/utils/tree/addSibling.spec.ts
-ruflo/src/ruvocal/src/lib/utils/tree/buildSubtree.spec.ts
-ruflo/src/ruvocal/src/lib/utils/tree/convertLegacyConversation.spec.ts
 ruflo/src/ruvocal/src/routes/login/callback/updateUser.spec.ts
 v3/@claude-flow/cli/__tests__/agntcy/agntcy-commands.test.ts
 v3/@claude-flow/cli/__tests__/integration-docker.test.ts

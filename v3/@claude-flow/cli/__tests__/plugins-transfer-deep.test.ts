@@ -1920,12 +1920,14 @@ describe('GCS Storage', () => {
     if (origGoogle) process.env.GOOGLE_CLOUD_BUCKET = origGoogle;
   });
 
+  // getGCSStatus() runs `gcloud --version`. GitHub's Ubuntu images ship the Google Cloud CLI,
+  // whose Python start-up passed vitest's default 5 s on a loaded runner: a timeout, not a
+  // wrong answer. Give the real call room instead of failing on the runner's speed.
   it('getGCSStatus reflects configuration state', () => {
     const status = getGCSStatus();
-    // In test environment, gcloud is likely not available
     expect(status).toHaveProperty('available');
     expect(status).toHaveProperty('message');
-  });
+  }, 60_000);
 });
 
 // ============================================================================

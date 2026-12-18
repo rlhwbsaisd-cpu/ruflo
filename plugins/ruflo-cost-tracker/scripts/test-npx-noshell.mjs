@@ -179,6 +179,9 @@ try {
   write(join(PROJECT, 'package.json'), '{"private":true}\n');
   write(join(TMP, 'user.npmrc'), '');
   write(join(TMP, 'global.npmrc'), '');
+  // `npm exec` reads the global tree before it runs anything: <prefix> on Windows, <prefix>/lib
+  // elsewhere. A missing one fails every call with ENOENT, so create both.
+  mkdirSync(join(TMP, 'npm global', 'lib'), { recursive: true });
   const ARGV_LOG = join(TMP, 'argv.jsonl');
   const CANARY = join(TMP, 'injected.txt');
   const env = { ...process.env };

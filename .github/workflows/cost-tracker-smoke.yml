@@ -77,6 +77,9 @@ jobs:
       - name: cost-health CLI failure + warm-up test (#4711)
         run: node plugins/ruflo-cost-tracker/scripts/test-cli-failure-4711.mjs
 
+      - name: npx fallback keeps argv intact without a shell (registry on 127.0.0.1)
+        run: node plugins/ruflo-cost-tracker/scripts/test-npx-noshell.mjs
+
       - name: cost-health integration test (synthetic fixtures incl. iter-75 regression)
         run: node plugins/ruflo-cost-tracker/scripts/test-health-integration.mjs
         env:
@@ -86,6 +89,9 @@ jobs:
         # target: budget HARD_STOP via BUDGET_QUIET=1 must propagate as
         # exit 1 to cost-health's composite gate. Catches cross-script
         # contract violations that per-script smoke can't see.
+
+      - name: cost-health runs its subchecks with its own node, not a PATH lookup
+        run: node plugins/ruflo-cost-tracker/scripts/test-health-node-execpath.mjs
 
       - name: Verify Tier 1 win rate ≥ 0.80 (regression gate)
         run: |

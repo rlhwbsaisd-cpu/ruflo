@@ -554,7 +554,11 @@ describe('Decision Transformer', () => {
       fastest = Math.min(fastest, performance.now() - startTime);
     }
 
-    expect(fastest).toBeLessThan(100); // Allow overhead for transformer
+    // v3/vitest.config.ts turns v8 coverage on, and V3 CI runs this suite with it: coverage makes
+    // train() about 5x slower (here ~11 ms -> ~60 ms, 105-155 ms with every core busy), and the
+    // ubuntu-latest runner measured 123 ms as the fastest of five. 250 ms still fails a train()
+    // that got several times slower.
+    expect(fastest).toBeLessThan(250);
   });
 
   it('should get action conditioned on target return', () => {
